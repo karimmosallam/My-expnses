@@ -273,7 +273,14 @@
 
   function startsWithName(name, prefix) {
     if (!name || !prefix) return false;
-    return normArabic(name).startsWith(normArabic(prefix));
+    const n = normArabic(name);
+    // prefix may hold several first-name spellings: "كريم, KARIM"
+    return String(prefix).split(/[,،|]/).some(p => {
+      p = normArabic(p);
+      if (!p || !n.startsWith(p)) return false;
+      const next = n.charAt(p.length); // stars, dots, spaces end the name; letters/digits mean a longer name
+      return !next || !/[a-z0-9؀-ۿ]/.test(next);
+    });
   }
 
   // ---------- Quick text ----------
@@ -721,7 +728,9 @@
     return s;
   }
 
-  return { CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
+  const APP_VERSION = '2026-12-13a';
+
+  return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
     catById, account, matchAccount, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
     monthReport, fixedStatus, suggestFixed, findDuplicate, findInternalPair, findIncomeForInternal, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };

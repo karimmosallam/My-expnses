@@ -1,6 +1,6 @@
 /* مصاريفي service worker: opens from the cache (works offline). New files arrive all together when VERSION changes.
    Change VERSION every time you upload new files, so the phone picks up the update. */
-const VERSION = 'masarefy-2026-12-12b';
+const VERSION = 'masarefy-2026-12-13a';
 const FILES = ['./', './index.html', './styles.css', './core.js', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/maskable-512.png'];
 self.addEventListener('install', e => {

@@ -304,10 +304,11 @@
       S.accounts.map(a => '<div class="item" data-action="editAccount" data-id="' + a.id + '"><div class="ic">' + (a.type === 'cash' ? '💵' : a.type === 'card' ? '💳' : '🏦') + '</div><div class="tx"><b>' + esc(a.name) + '</b><span class="ltr">' +
         esc([a.digits.join(', '), a.cardDigits.length ? 'كارت ' + a.cardDigits.join(', ') : ''].filter(Boolean).join(' · ') || '—') + '</span></div><span class="muted">تعديل</span></div>').join('') + '</div>' +
       '<button class="btn-block" data-action="openSetup">الأرصدة الافتتاحية</button></div>';
-    h += '<div class="card"><h2>عام</h2><label class="f">اسمك الأول في التحويلات (أي تحويل لاسم بيبدأ بيه يتقترح إنه داخلي)</label><input id="setName" placeholder="أول اسمك زي ما بيظهر في التحويلات" value="' + esc(S.settings.namePrefix) + '">' +
+    h += '<div class="card"><h2>عام</h2><label class="f">اسمك الأول في التحويلات، بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه داخلي)</label><input id="setName" placeholder="مثال: كريم, KARIM" value="' + esc(S.settings.namePrefix) + '">' +
       '<label class="f">الحساب الافتراضي للكتابة السريعة</label><select id="setQuick">' + S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === S.settings.quickAccount ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select>' +
       '<label class="f">بداية المتابعة (الأقساط بتتحسب من اليوم ده)</label><input id="setStart" type="date" value="' + esc(S.trackingStart) + '">' +
-      '<button class="btn-main btn-block" data-action="saveGeneral">حفظ</button></div>';
+      '<button class="btn-main btn-block" data-action="saveGeneral">حفظ</button>' +
+      '<p class="muted small">رقم الإصدار: ' + esc(C.APP_VERSION) + '</p></div>';
     h += '<div class="card"><h2>المصاريف الثابتة</h2><div class="list">' + S.fixed.map(f => '<div class="item" data-action="editFixed" data-id="' + f.id + '"><div class="ic">' + cat(f.cat).icon + '</div><div class="tx"><b>' + esc(f.name) + '</b><span>حوالي ' + fmt(f.amount) + (f.day ? '، يوم ' + f.day : '، من غير يوم تذكير') + '</span></div><span class="muted">تعديل</span></div>').join('') +
       '</div><button class="btn-block" data-action="editFixed" data-id="">➕ مصروف ثابت جديد</button></div>';
     h += '<div class="card"><h2>البنود</h2><div class="list">' + S.categories.map(c => '<div class="item" data-action="editCat" data-id="' + c.id + '"><div class="ic">' + c.icon + '</div><div class="tx"><b>' + esc(c.name) + '</b><span>' + (c.type === 'fixed' ? 'ثابت' : 'متغير') + '</span></div><span class="muted">تعديل</span></div>').join('') +
@@ -671,7 +672,7 @@
     let h = '<h2>الأرصدة الافتتاحية</h2>' +
       '<div class="banner"><div>لو معاك ملف بياناتك، افتحه وهو يملا الحسابات والأقساط والمصاريف الثابتة.</div><button data-action="importSetup">📥 افتح الملف</button></div><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
       '<p class="muted small">اكتب رصيد كل حساب النهارده. التطبيق بيبدأ من هنا، ومفيش استيراد لحركات قديمة.</p>' +
-      '<label class="f">أول اسمك زي ما بيظهر في التحويلات (أي تحويل لاسم بيبدأ بيه يتقترح إنه بين حساباتك)</label><input id="sName" placeholder="اكتب أول اسمك" value="' + esc(S.settings.namePrefix || '') + '">';
+      '<label class="f">أول اسمك بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه بين حساباتك)</label><input id="sName" placeholder="مثال: كريم, KARIM" value="' + esc(S.settings.namePrefix || '') + '">';
     for (const a of S.accounts) {
       if (a.type === 'card') continue;
       h += '<label class="f">' + esc(a.name) + '</label><input data-open="' + a.id + '" inputmode="decimal" value="' + esc(a.opening || '') + '" placeholder="0">';
