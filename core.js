@@ -728,7 +728,7 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-13b';
+  const APP_VERSION = '2026-12-13c';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,

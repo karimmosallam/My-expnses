@@ -11,6 +11,8 @@
   let pendingQuick = null; // quick entry waiting for a category or account
   let draft = null;        // entry sheet state
   let toastTimer = null;
+  let lastView = null;
+  const openSecs = new Set(); // collapsible sections the user opened (kept across re-renders)
 
   // ---------- basics ----------
   function today() { return C.dateKey(new Date()); }
@@ -53,14 +55,17 @@
   function bankAccounts() { return S.accounts.filter(a => a.type === 'bank'); }
 
   // ---------- toast ----------
-  function toast(msg, actionLabel, onAction, ms) {
+  function toast(msg, actionLabel, onAction, ms, ok) {
     const el = $('#toast');
-    el.innerHTML = '<span>' + esc(msg) + '</span>' + (actionLabel ? '<button type="button" id="toastBtn">' + esc(actionLabel) + '</button>' : '');
+    el.innerHTML = (ok ? '<span class="tick" aria-hidden="true">✓</span>' : '') + '<span>' + esc(msg) + '</span>' + (actionLabel ? '<button type="button" id="toastBtn">' + esc(actionLabel) + '</button>' : '');
+    el.classList.toggle('ok', !!ok);
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     el.hidden = false;
     if (actionLabel) $('#toastBtn').onclick = () => { el.hidden = true; onAction && onAction(); };
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { el.hidden = true; }, ms || (actionLabel ? 6000 : 3000));
   }
+  function done(msg, actionLabel, onAction) { toast(msg, actionLabel, onAction, null, true); }
 
   // ---------- confirm dialog ----------
   function ask(msg, okLabel, cancelLabel) {
@@ -84,8 +89,61 @@
   function isStandalone() { return window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }
 
   // ---------- sheet ----------
-  function openSheet(html) { $('#sheet').innerHTML = html; $('#sheetWrap').hidden = false; $('#sheet').scrollTop = 0; document.body.style.overflow = 'hidden'; }
-  function closeSheet() { $('#sheetWrap').hidden = true; $('#sheet').innerHTML = ''; draft = null; document.body.style.overflow = ''; }
+  // the sheet slides up on open and down on close; it stays in the DOM until the close animation ends
+  let sheetTimer = null;
+  function reduceMotion() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  function sheetOpen() { return $('#sheetWrap').classList.contains('open'); }
+  function openSheet(html) {
+    const w = $('#sheetWrap'), sh = $('#sheet');
+    clearTimeout(sheetTimer);
+    sh.innerHTML = '<div class="grab" aria-hidden="true"></div>' + html; sh.scrollTop = 0;
+    if (!w.classList.contains('open')) { sh.style.transform = ''; sh.style.transition = ''; w.hidden = false; void w.offsetHeight; w.classList.add('open'); }
+    document.body.style.overflow = 'hidden';
+  }
+  function closeSheet() {
+    const w = $('#sheetWrap');
+    draft = null; pendingQuick = null; document.body.style.overflow = '';
+    w.classList.remove('open');
+    clearTimeout(sheetTimer);
+    sheetTimer = setTimeout(() => { if (!w.classList.contains('open')) { w.hidden = true; $('#sheet').innerHTML = ''; $('#sheet').style.transform = ''; } }, reduceMotion() ? 0 : 320);
+  }
+  // swipe the sheet down to close it (only when it is scrolled to the top, or from the grab bar)
+  (function swipeToClose() {
+    const sh = $('#sheet');
+    let y0 = null, dy = 0, t0 = 0, dragging = false;
+    sh.addEventListener('touchstart', e => {
+      y0 = null;
+      if (!sheetOpen() || e.touches.length !== 1) return;
+      const onGrab = !!e.target.closest('.grab');
+      if (!onGrab && (sh.scrollTop > 0 || e.target.closest('textarea, select'))) return;
+      y0 = e.touches[0].clientY; dy = 0; t0 = Date.now(); dragging = false;
+    }, { passive: true });
+    sh.addEventListener('touchmove', e => {
+      if (y0 == null) return;
+      dy = e.touches[0].clientY - y0;
+      if (!dragging) {
+        if (dy < -4) { y0 = null; return; }
+        if (dy <= 0) return;
+        if (e.cancelable) e.preventDefault(); // at the top, a pull down has nothing to scroll: keep iOS from rubber-banding
+        if (dy < 10) return;
+        dragging = true; sh.style.transition = 'none';
+      }
+      e.preventDefault();
+      sh.style.transform = 'translateY(' + Math.max(0, dy) + 'px)';
+    }, { passive: false });
+    const end = () => {
+      if (y0 == null) return;
+      y0 = null;
+      if (!dragging) return;
+      dragging = false;
+      sh.style.transition = '';
+      const fast = dy > 40 && dy / Math.max(1, Date.now() - t0) > 0.6;
+      sh.style.transform = '';
+      if (dy > 110 || fast) closeSheet();
+    };
+    sh.addEventListener('touchend', end);
+    sh.addEventListener('touchcancel', end);
+  })();
 
   // ---------- reminders ----------
   function reminders() {
@@ -120,6 +178,7 @@
     const titles = { home: 'مصاريفي', txs: 'الحركات', report: 'تقرير الشهر', card: 'الكارت والأقساط', settings: 'الإعدادات' };
     $('#title').textContent = titles[view];
     const v = $('#view');
+    if (view !== lastView) { v.classList.remove('fade'); void v.offsetWidth; v.classList.add('fade'); lastView = view; }
     if (view === 'home') v.innerHTML = homeHTML();
     else if (view === 'txs') v.innerHTML = txsHTML();
     else if (view === 'report') v.innerHTML = reportHTML();
@@ -139,41 +198,36 @@
     const t = today(), ym = C.ymOf(t);
     const rep = C.monthReport(S, ym, t);
     const bal = C.balances(S);
-    const card = C.cardInfo(S, 'card', t);
-    const top3 = rep.byCat.filter(x => x.amount > 0).slice(0, 3);
     const cash = bal.cash || 0;
-    const qa = S.settings.quickAccount || 'cash';
+    const upcoming = C.round2(C.instalmentsDueInMonth(S, ym) - rep.instThisMonth);
     let h = bannersHTML();
-    h += '<div class="card"><div class="muted">صرفت من أول ' + C.MONTHS[+ym.slice(5) - 1] + ' لحد النهارده</div><div class="big">' + cur(rep.total) + '</div>' +
-      '<div class="muted small">منها ثابت ' + money(rep.fixedTotal) + ' ومتغير ' + money(rep.variableTotal) + (rep.salary ? '، والمرتب اللي نزل ' + money(rep.salary) : '') + '</div>' +
-      (C.round2(C.instalmentsDueInMonth(S, ym) - rep.instThisMonth) > 0 ? '<div class="muted small">وفي أقساط جاية الشهر ده ' + money(C.round2(C.instalmentsDueInMonth(S, ym) - rep.instThisMonth)) + '، بتتحسب يوم خصمها</div>' : '') + '</div>';
-    h += '<div class="card"><form id="quickForm" class="quick" autocomplete="off"><input id="quick" type="text" enterkeyhint="done" placeholder="قهوة 50 أو سحبت 500" aria-label="اكتب المصروف"><button class="btn-main" type="submit">سجّل</button></form>' +
-      '<div class="row small" style="margin-top:6px"><span class="muted">اكتب أو دوس على المايك في الكيبورد</span><select id="quickAcc" style="width:auto;padding:6px 30px 6px 10px;font-size:16px">' +
-      S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === qa ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div>' +
-      '<div id="quickArea">' + quickAreaHTML() + '</div></div>';
-    h += '<button class="btn-paste" data-action="openPaste">📩 الصق رسالة البنك</button>';
-    h += '<div class="card"><div class="row"><div><div class="muted">الكاش الباقي معاك</div><div class="big" style="font-size:26px">' + cur(cash) + '</div></div>' +
-      '<div style="display:flex;flex-direction:column;gap:6px"><button data-action="withdraw">سحبت فلوس</button>' + (cash > 0 ? '<button class="btn-ghost" data-action="zeroCash">صفّر الباقي</button>' : '') + '</div></div></div>';
-    if (card) {
-      const pct = card.limit ? Math.min(100, Math.round(card.debt / card.limit * 100)) : 0;
-      h += '<div class="card" data-action="tab" data-tab="card"><div class="row"><h2>الكارت الائتماني</h2><span class="muted small">' + (card.dueDate ? 'السداد يوم ' + dateLabel(card.dueDate) : '') + '</span></div>' +
-        '<div class="row"><span>المديونية</span><b>' + cur(card.debt) + '</b></div><div class="bar amber"><i style="width:' + pct + '%"></i></div>' +
-        (card.limit ? '<div class="row small muted"><span>المتاح ' + money(card.available) + '</span><span>الحد ' + money(card.limit) + '</span></div>' : '') + '</div>';
-    }
-    h += '<div class="card"><h2>الحسابات</h2><div class="list">' + S.accounts.filter(a => a.type !== 'card').map(a =>
+    h += '<div class="card hero" data-action="heroReport"><div class="muted">صرفت من أول ' + C.MONTHS[+ym.slice(5) - 1] + ' لحد النهارده</div>' +
+      '<div class="hero-n">' + money(rep.total) + ' <span class="hero-c">ج</span></div>' +
+      (upcoming > 0 ? '<div class="muted small">وفي أقساط جاية الشهر ده ' + money(upcoming) + '، بتتحسب يوم خصمها</div>' : '') + '</div>';
+    h += '<button class="btn-add" data-action="openAdd">➕ سجّل مصروف</button>';
+    h += sec('home-money', '<h2>الكاش والحسابات</h2><span class="muted small">الكاش ' + money(cash) + '</span>',
+      '<div class="row"><div><div class="muted">الكاش الباقي معاك</div><div class="big" style="font-size:26px">' + cur(cash) + '</div></div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px"><button data-action="withdraw">سحبت فلوس</button>' + (cash > 0 ? '<button class="btn-ghost" data-action="zeroCash">صفّر الباقي</button>' : '') + '</div></div>' +
+      '<div class="list" style="margin-top:8px">' + S.accounts.filter(a => a.type !== 'card').map(a =>
       '<div class="item" data-action="showAccount" data-id="' + a.id + '"><div class="ic">' + (a.type === 'cash' ? '💵' : '🏦') + '</div><div class="tx"><b>' + esc(a.name) + '</b>' +
-      (a.digits.length ? '<span class="ltr">…' + esc(a.digits.join(' / ')) + '</span>' : '') + '</div><div class="am">' + cur(bal[a.id]) + '</div></div>').join('') + '</div></div>';
-    h += '<div class="card"><h2>أكبر ٣ بنود الشهر ده</h2>' + (top3.length ? '<div class="list">' + top3.map(x =>
-      '<div class="item"><div class="ic">' + x.cat.icon + '</div><div class="tx"><b>' + esc(x.cat.name) + '</b><span>' + x.pct + '%</span></div><div class="am">' + cur(x.amount) + '</div></div>').join('') + '</div>'
-      : '<div class="empty">لسه مفيش مصاريف الشهر ده.</div>') + '</div>';
-    const fx = C.fixedStatus(S, ym, t);
-    h += '<div class="card"><h2>الثابت الشهر ده</h2><div class="list">' + fx.map(f =>
-      '<div class="item"><div class="ic">' + (f.done ? '✅' : '⏳') + '</div><div class="tx"><b>' + esc(f.item.name) + '</b><span>' + (f.done ? 'اتسجل ' + fmt(f.paid) : 'حوالي ' + fmt(f.item.amount + (f.item.fee || 0)) + (f.dueDate ? '، يوم ' + dateLabel(f.dueDate) : '')) + '</span></div>' +
-      (f.done ? '' : '<button class="btn-ghost" data-action="payFixed" data-id="' + f.item.id + '">سجّله</button>') + '</div>').join('') +
-      '<div class="item"><div class="ic">💳</div><div class="tx"><b>أقساط الكارت</b><span>' + money(C.instalmentsDueInMonth(S, ym)) + ' الشهر ده، بتتحسب يوم خصمها</span></div></div></div></div>';
-    h += '<button class="btn-block" data-action="manual">➕ إدخال يدوي</button>';
+      (a.digits.length ? '<span class="ltr">…' + esc(a.digits.join(' / ')) + '</span>' : '') + '</div><div class="am">' + cur(bal[a.id]) + '</div></div>').join('') + '</div>');
     return h;
   }
+  // a collapsible card; closed until the user opens it, and remembered while the app is open
+  function sec(id, summaryHTML, body) {
+    return '<details class="card sec" data-sec="' + id + '"' + (openSecs.has(id) ? ' open' : '') + '><summary>' + summaryHTML + '</summary>' + body + '</details>';
+  }
+  function openAdd() {
+    pendingQuick = null;
+    const qa = S.settings.quickAccount || 'cash';
+    openSheet('<h2>سجّل مصروف</h2><form id="quickForm" class="quick" autocomplete="off"><input id="quick" type="text" enterkeyhint="done" placeholder="قهوة 50 أو سحبت 500" aria-label="اكتب المصروف"><button class="btn-main" type="submit">سجّل</button></form>' +
+      '<div class="row small" style="margin-top:6px"><span class="muted">اكتب أو دوس على المايك في الكيبورد</span><select id="quickAcc" style="width:auto;padding:6px 30px 6px 10px;font-size:16px">' +
+      S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === qa ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div>' +
+      '<div id="quickArea"></div>' +
+      '<div class="add-opts"><button data-action="openPaste">📩 الصق رسالة البنك</button><button data-action="withdraw">💵 سحبت فلوس</button><button data-action="manual">✍️ إدخال يدوي</button></div>');
+  }
+  // after a quick entry is saved from the add sheet, close it
+  function closeQuickSheet() { if (sheetOpen() && $('#quickForm')) closeSheet(); }
 
   function quickAreaHTML() {
     const p = pendingQuick;
@@ -300,29 +354,30 @@
 
   // ----- settings -----
   function settingsHTML() {
-    let h = '<div class="card"><h2>الحسابات</h2><p class="muted small">اكتب آخر ٤ أرقام من كل حساب وكارت، علشان التطبيق يعرف الرسالة جاية من أنهي حساب.</p><div class="list">' +
+    const edit = '<span class="pill">✏️ تعديل</span>';
+    let h = sec('accounts', '<h2>الحسابات</h2>', '<p class="muted small">اكتب آخر ٤ أرقام من كل حساب وكارت، علشان التطبيق يعرف الرسالة جاية من أنهي حساب.</p><div class="list">' +
       S.accounts.map(a => '<div class="item" data-action="editAccount" data-id="' + a.id + '"><div class="ic">' + (a.type === 'cash' ? '💵' : a.type === 'card' ? '💳' : '🏦') + '</div><div class="tx"><b>' + esc(a.name) + '</b><span class="ltr">' +
-        esc([a.digits.join(', '), a.cardDigits.length ? 'كارت ' + a.cardDigits.join(', ') : ''].filter(Boolean).join(' · ') || '—') + '</span></div><span class="muted">تعديل</span></div>').join('') + '</div>' +
-      '<button class="btn-block" data-action="openSetup">الأرصدة الافتتاحية</button></div>';
-    h += '<div class="card"><h2>عام</h2><label class="f">اسمك الأول في التحويلات، بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه داخلي)</label><input id="setName" placeholder="مثال: كريم, KARIM" value="' + esc(S.settings.namePrefix) + '">' +
+        esc([a.digits.join(', '), a.cardDigits.length ? 'كارت ' + a.cardDigits.join(', ') : ''].filter(Boolean).join(' · ') || '—') + '</span></div>' + edit + '</div>').join('') + '</div>' +
+      '<button class="btn-block" data-action="openSetup">الأرصدة الافتتاحية</button>');
+    h += sec('general', '<h2>عام</h2>', '<label class="f">اسمك الأول في التحويلات، بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه داخلي)</label><input id="setName" placeholder="مثال: كريم, KARIM" value="' + esc(S.settings.namePrefix) + '">' +
       '<label class="f">الحساب الافتراضي للكتابة السريعة</label><select id="setQuick">' + S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === S.settings.quickAccount ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select>' +
       '<label class="f">بداية المتابعة (الأقساط بتتحسب من اليوم ده)</label><input id="setStart" type="date" value="' + esc(S.trackingStart) + '">' +
-      '<button class="btn-main btn-block" data-action="saveGeneral">حفظ</button>' +
-      '<p class="muted small">رقم الإصدار: ' + esc(C.APP_VERSION) + '</p></div>';
-    h += '<div class="card"><h2>المصاريف الثابتة</h2><div class="list">' + S.fixed.map(f => '<div class="item" data-action="editFixed" data-id="' + f.id + '"><div class="ic">' + cat(f.cat).icon + '</div><div class="tx"><b>' + esc(f.name) + '</b><span>حوالي ' + fmt(f.amount) + (f.day ? '، يوم ' + f.day : '، من غير يوم تذكير') + '</span></div><span class="muted">تعديل</span></div>').join('') +
-      '</div><button class="btn-block" data-action="editFixed" data-id="">➕ مصروف ثابت جديد</button></div>';
-    h += '<div class="card"><h2>البنود</h2><div class="list">' + S.categories.map(c => '<div class="item" data-action="editCat" data-id="' + c.id + '"><div class="ic">' + c.icon + '</div><div class="tx"><b>' + esc(c.name) + '</b><span>' + (c.type === 'fixed' ? 'ثابت' : 'متغير') + '</span></div><span class="muted">تعديل</span></div>').join('') +
-      '</div><button class="btn-block" data-action="editCat" data-id="">➕ بند جديد</button></div>';
+      '<button class="btn-main btn-block" data-action="saveGeneral">حفظ</button>');
+    h += sec('fixed', '<h2>المصاريف الثابتة</h2>', '<p class="muted small">دوس على أي مصروف علشان تعدّل مبلغه أو يومه.</p><div class="list">' + S.fixed.map(f => '<div class="item" data-action="editFixed" data-id="' + f.id + '"><div class="ic">' + cat(f.cat).icon + '</div><div class="tx"><b>' + esc(f.name) + '</b><span>حوالي ' + fmt(f.amount) + (f.day ? '، يوم ' + f.day : '، من غير يوم تذكير') + '</span></div>' + edit + '</div>').join('') +
+      '</div><button class="btn-block" data-action="editFixed" data-id="">➕ مصروف ثابت جديد</button>');
+    h += sec('cats', '<h2>البنود</h2>', '<div class="list">' + S.categories.map(c => '<div class="item" data-action="editCat" data-id="' + c.id + '"><div class="ic">' + c.icon + '</div><div class="tx"><b>' + esc(c.name) + '</b><span>' + (c.type === 'fixed' ? 'ثابت' : 'متغير') + '</span></div>' + edit + '</div>').join('') +
+      '</div><button class="btn-block" data-action="editCat" data-id="">➕ بند جديد</button>');
     const words = Object.keys(S.words);
-    h += '<div class="card"><details><summary>الكلمات اللي اتعلمها التطبيق (' + words.length + ')</summary>' + (words.length ? '<div class="list">' + words.map(w => '<div class="item"><div class="tx"><b>' + esc(w) + '</b><span>' + esc(cat(S.words[w].cat).name + (S.words[w].sub ? '، ' + S.words[w].sub : '')) + '</span></div><button class="btn-ghost" data-action="delWord" data-id="' + esc(w) + '">مسح</button></div>').join('') + '</div>' : '<div class="muted small">لسه مفيش.</div>') + '</details>';
+    h += '<details class="card sec" data-sec="memory"' + (openSecs.has('memory') ? ' open' : '') + '><summary><h2>اللي التطبيق اتعلمه</h2></summary><details><summary>الكلمات اللي اتعلمها التطبيق (' + words.length + ')</summary>' + (words.length ? '<div class="list">' + words.map(w => '<div class="item"><div class="tx"><b>' + esc(w) + '</b><span>' + esc(cat(S.words[w].cat).name + (S.words[w].sub ? '، ' + S.words[w].sub : '')) + '</span></div><button class="btn-ghost" data-action="delWord" data-id="' + esc(w) + '">مسح</button></div>').join('') + '</div>' : '<div class="muted small">لسه مفيش.</div>') + '</details>';
     const ms = Object.keys(S.merchants);
-    h += '<details><summary>ذاكرة المتاجر (' + ms.length + ')</summary><div class="list">' + ms.map(m => '<div class="item"><div class="tx"><b class="ltr">' + esc(m) + '</b><span>' + esc(cat(S.merchants[m].cat).name + (S.merchants[m].sub ? '، ' + S.merchants[m].sub : '')) + '</span></div><button class="btn-ghost" data-action="delMerchant" data-id="' + esc(m) + '">مسح</button></div>').join('') + '</div></details></div>';
-    h += '<div class="card"><h2>النسخة الاحتياطية</h2><p class="muted small">مسح بيانات سفاري ممكن يمسح التطبيق، فاعمل نسخة كل أسبوع واحفظها في الملفات. آخر نسخة: ' + esc(S.settings.lastBackup ? dateLabel(S.settings.lastBackup) : 'مفيش') + '</p>' +
+    h += '<details><summary>ذاكرة المتاجر (' + ms.length + ')</summary><div class="list">' + ms.map(m => '<div class="item"><div class="tx"><b class="ltr">' + esc(m) + '</b><span>' + esc(cat(S.merchants[m].cat).name + (S.merchants[m].sub ? '، ' + S.merchants[m].sub : '')) + '</span></div><button class="btn-ghost" data-action="delMerchant" data-id="' + esc(m) + '">مسح</button></div>').join('') + '</div></details></details>';
+    h += sec('backup', '<h2>النسخة الاحتياطية</h2>', '<p class="muted small">مسح بيانات سفاري ممكن يمسح التطبيق، فاعمل نسخة كل أسبوع واحفظها في الملفات. آخر نسخة: ' + esc(S.settings.lastBackup ? dateLabel(S.settings.lastBackup) : 'مفيش') + '</p>' +
       '<div class="btns"><button class="btn-main" data-action="backup">اعمل نسخة</button><button data-action="restore">رجّع نسخة</button></div><input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '<button class="btn-block" data-action="importSetup">📥 فتح ملف بياناتك (الأقساط والثابت)</button><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
-      '<button class="btn-block" data-action="exportCSV">⬇️ تصدير الشهر الحالي لإكسل</button></div>';
-    h += '<div class="card"><h2>القفل</h2><p class="muted small">' + (S.settings.pinHash ? 'القفل شغال.' : 'القفل مش شغال.') + ' القفل بيمنع حد يفتح التطبيق من موبايلك، بس البيانات نفسها مش متشفرة.</p><div class="btns"><button data-action="setPin">' + (S.settings.pinHash ? 'غيّر الرقم السري' : 'شغّل القفل') + '</button>' + (S.settings.pinHash ? '<button class="btn-red" data-action="removePin">شيل القفل</button>' : '') + '</div></div>';
-    h += '<div class="card"><button class="btn-red btn-block" data-action="resetAll">مسح كل البيانات</button><p class="muted small" style="text-align:center">مصاريفي · كل البيانات على موبايلك بس</p></div>';
+      '<button class="btn-block" data-action="exportCSV">⬇️ تصدير الشهر الحالي لإكسل</button>');
+    h += sec('lock', '<h2>القفل</h2>', '<p class="muted small">' + (S.settings.pinHash ? 'القفل شغال.' : 'القفل مش شغال.') + ' القفل بيمنع حد يفتح التطبيق من موبايلك، بس البيانات نفسها مش متشفرة.</p><div class="btns"><button data-action="setPin">' + (S.settings.pinHash ? 'غيّر الرقم السري' : 'شغّل القفل') + '</button>' + (S.settings.pinHash ? '<button class="btn-red" data-action="removePin">شيل القفل</button>' : '') + '</div>');
+    h += sec('danger', '<h2>مسح البيانات</h2>', '<button class="btn-red btn-block" data-action="resetAll">مسح كل البيانات</button>');
+    h += '<p class="muted small" style="text-align:center">مصاريفي · رقم الإصدار <bdi dir="ltr">' + esc(C.APP_VERSION) + '</bdi> · كل البيانات على موبايلك بس</p>';
     return h;
   }
 
@@ -356,7 +411,12 @@
     if (p.cat) { saveQuickExpense(p); input.value = ''; return; }
     pendingQuick = p; refreshQuick();
   }
-  function refreshQuick() { const el = $('#quickArea'); if (el) el.innerHTML = quickAreaHTML(); }
+  function refreshQuick() {
+    const el = $('#quickArea'); if (!el) return;
+    el.innerHTML = quickAreaHTML();
+    // in the add sheet the keyboard would hide the chips: close it and show them
+    if (pendingQuick) { const q = $('#quick'); if (q) q.blur(); setTimeout(() => el.scrollIntoView({ block: 'nearest' }), 250); }
+  }
   function addTx(tx) {
     tx.id = tx.id || C.uid();
     tx.amount = C.round2(tx.amount);
@@ -374,19 +434,19 @@
     if (p.label && p.learn) Object.assign(S.words, C.learnWords(p.label, p.cat, tx.sub));
     save(); pendingQuick = null;
     const msg = (tx.type === 'refund' ? 'مرتجع ' : '') + (p.label || cat(p.cat).name) + ' ' + fmt(p.amount) + ' على ' + cat(p.cat).name + (tx.sub ? '، ' + tx.sub : '') + ' من ' + accName(tx.accountId);
-    render();
-    toast(msg, 'تراجع', () => { removeTx(tx.id); S.words = JSON.parse(wordsBefore); save(); render(); });
+    closeQuickSheet(); render();
+    done(msg, 'تراجع', () => { removeTx(tx.id); S.words = JSON.parse(wordsBefore); save(); render(); });
   }
   function saveQuickIncome(p, accId) {
     const tx = addTx({ type: 'income', incomeKind: p.type === 'salary' ? 'salary' : 'other', amount: p.amount, accountId: accId, merchant: p.type === 'salary' ? '' : (p.label || ''), note: p.label || '', date: nowKey(), source: 'quick' });
-    save(); pendingQuick = null; render();
-    toast((p.type === 'salary' ? 'المرتب ' : 'فلوس واصلة ') + fmt(p.amount) + ' في ' + accName(accId), 'تراجع', () => { removeTx(tx.id); save(); render(); });
+    save(); pendingQuick = null; closeQuickSheet(); render();
+    done((p.type === 'salary' ? 'المرتب ' : 'فلوس واصلة ') + fmt(p.amount) + ' في ' + accName(accId), 'تراجع', () => { removeTx(tx.id); save(); render(); });
   }
   function doWithdraw(from, amount) {
     const tx = addTx({ type: 'transfer', amount, accountId: from, toAccountId: 'cash', note: 'سحب كاش', date: nowKey(), source: 'quick' });
     if (acc(from) && acc(from).type === 'bank') S.settings.withdrawAccount = from;
-    save(); pendingQuick = null; render();
-    toast('سحبت ' + fmt(amount) + ' من ' + accName(from) + '. الكاش دلوقتي ' + fmt(C.balances(S).cash), 'تراجع', () => { removeTx(tx.id); save(); render(); });
+    save(); pendingQuick = null; closeQuickSheet(); render();
+    done('سحبت ' + fmt(amount) + ' من ' + accName(from) + '. الكاش دلوقتي ' + fmt(C.balances(S).cash), 'تراجع', () => { removeTx(tx.id); save(); render(); });
   }
 
   // ---------- paste SMS ----------
@@ -598,7 +658,7 @@
     save();
     const bc = d.balanceCheck;
     closeSheet(); render();
-    toast(d.editingId ? 'اتعدلت' : 'اتسجلت');
+    done(d.editingId ? 'اتعدلت' : 'اتسجلت');
     // the SMS "available balance" is checked only for a bank account, at the SMS time, and only if nothing later was recorded there
     const chkId = tx.type === 'transfer' && d.incoming ? tx.toAccountId : tx.accountId;
     const chkAcc = acc(chkId);
@@ -836,7 +896,7 @@
     if ((obj.instalments || []).length) parts.push(obj.instalments.length + ' قسط');
     if ((obj.fixed || []).length) parts.push(obj.fixed.length + ' مصروف ثابت');
     if (!(await ask('أضيف من الملف ' + (parts.join(' و') || 'البيانات') + '؟ لو فتحته قبل كده، مفيش حاجة هتتكرر.', 'ضيفها', 'لا'))) return;
-    const setupOpen = !$('#sheetWrap').hidden && !!$('#sName');
+    const setupOpen = sheetOpen() && !!$('#sName');
     const r = C.applySetup(S, obj);
     if (!r) { toast('الملف ده مش ملف بيانات التطبيق'); return; }
     save();
@@ -899,6 +959,8 @@
     },
     tab: el => { view = el.dataset.tab; if (view === 'txs' || view === 'report') month = month || C.ymOf(today()); pendingQuick = null; render(); window.scrollTo(0, 0); },
     closeSheet: () => closeSheet(),
+    heroReport: () => { month = C.ymOf(today()); view = 'report'; pendingQuick = null; render(); window.scrollTo(0, 0); },
+    openAdd: () => { openAdd(); const q = $('#quick'); if (q) { try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); } } },
     openPaste, clipPaste: () => clipPaste(), parseSMS: () => parseSMSFlow(), applyStatement,
     manual: () => openEntry(newDraft()),
     withdraw: () => { pendingQuick = { type: 'withdraw', amount: null }; openWithdrawSheet(); },
@@ -917,7 +979,7 @@
     quickCat: el => {
       const p = pendingQuick; if (!p) return;
       p.cat = el.dataset.id; p.learn = true;
-      if (p.cat === 'car' && !p.sub) { pendingQuick = null; openEntry(newDraft({ amount: p.amount, cat: 'car', note: p.label, accountId: p.accountId, source: 'quick', quickLabel: p.label })); $('#quick').value = ''; return; }
+      if (p.cat === 'car' && !p.sub) { pendingQuick = null; openEntry(newDraft({ amount: p.amount, cat: 'car', note: p.label, accountId: p.accountId, source: 'quick', quickLabel: p.label })); return; }
       saveQuickExpense(p); const q = $('#quick'); if (q) q.value = '';
     },
     quickMore: () => { if (pendingQuick) { pendingQuick.showAll = true; refreshQuick(); } },
@@ -980,6 +1042,13 @@
     if (e.target.id === 'restoreFile') onRestoreFile(e);
     if (e.target.id === 'setupFile') onSetupFile(e);
   });
+  // remember which collapsible sections are open ("toggle" does not bubble, so listen in the capture phase)
+  document.addEventListener('toggle', e => {
+    const d = e.target;
+    if (d && d.dataset && d.dataset.sec) { if (d.open) openSecs.add(d.dataset.sec); else openSecs.delete(d.dataset.sec); }
+  }, true);
+  // iOS Safari shows :active (the press effect) only when a touch listener exists
+  document.addEventListener('touchstart', () => {}, { passive: true });
 
   // ---------- start ----------
   load();
@@ -1006,7 +1075,7 @@
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (S.settings.pinHash && hiddenAt && Date.now() - hiddenAt > 60000 && $('#lock').hidden) showLock();
     if (C.rollDueDate(acc('card'), today())) save();
-    if ($('#sheetWrap').hidden) render();
+    if (!sheetOpen()) render();
   });
   window.__app = { get state() { return S; }, actions, render, C };
 })();
