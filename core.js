@@ -205,7 +205,7 @@
 
     // statement (English or Arabic)
     if (/statement/i.test(t) || /كشف حساب/.test(t)) {
-      const total = firstMatch(t, [new RegExp('total\\s*(?:amount|due)?\\s*(?:is|of)?\\s*:?\\s*(?:EGP|LE)?\\s*' + AMT, 'i'), new RegExp('(?:إجمالي|اجمالي|الإجمالي|الاجمالي)\\s*(?:المستحق|المبلغ)?\\s*:?\\s*(?:EGP|جم|جنيه)?\\s*' + AMT)]);
+      const total = firstMatch(t, [new RegExp('total\\s*(?:amount)?\\s*(?:due)?\\s*(?:is|of)?\\s*:?\\s*(?:EGP|LE)?\\s*' + AMT, 'i'), new RegExp('(?:إجمالي|اجمالي|الإجمالي|الاجمالي)\\s*(?:المستحق|المبلغ)?\\s*:?\\s*(?:EGP|جم|جنيه)?\\s*' + AMT)]);
       const min = firstMatch(t, [new RegExp('minimum\\s*(?:amount)?\\s*(?:due)?\\s*(?:is|of)?\\s*:?\\s*(?:EGP|LE)?\\s*' + AMT, 'i'), new RegExp('(?:الحد الأدنى|الحد الادنى)\\s*(?:للسداد|المطلوب)?\\s*:?\\s*(?:EGP|جم|جنيه)?\\s*' + AMT)]);
       const due = firstMatch(t, [/due\s*(?:before|on|date|by)?\s*:?\s*([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{2,4})/i, /(?:قبل|تاريخ الاستحقاق|موعد السداد|ميعاد السداد)\s*:?\s*([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{2,4})/]);
       if (total) {
@@ -728,7 +728,7 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-13a';
+  const APP_VERSION = '2026-12-13b';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
