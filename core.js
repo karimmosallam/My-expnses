@@ -1,0 +1,728 @@
+/* مصاريفي - core logic (parsers, model, reports). No DOM here, so it runs in Node tests too. */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Core = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // ---------- Categories ----------
+  const CATEGORIES = [
+    { id: 'food', name: 'أكل وطلبات', type: 'variable', icon: '🍽️' },
+    { id: 'cafe', name: 'كافيهات وقهوة', type: 'variable', icon: '☕' },
+    { id: 'grocery', name: 'سوبرماركت وبيت', type: 'variable', icon: '🛒' },
+    { id: 'car', name: 'العربية', type: 'variable', icon: '🚗' },
+    { id: 'transport', name: 'مواصلات', type: 'variable', icon: '🚕' },
+    { id: 'bills', name: 'فواتير وخدمات', type: 'fixed', icon: '💡' },
+    { id: 'housing', name: 'سكن', type: 'fixed', icon: '🏠' },
+    { id: 'subs', name: 'اشتراكات', type: 'fixed', icon: '🔁' },
+    { id: 'inst', name: 'أقساط', type: 'fixed', icon: '💳' },
+    { id: 'health', name: 'صحة', type: 'variable', icon: '💊' },
+    { id: 'personal', name: 'لبس وعناية شخصية', type: 'variable', icon: '👕' },
+    { id: 'edu', name: 'تعليم وتطوير', type: 'variable', icon: '📚' },
+    { id: 'fun', name: 'خروجات وترفيه', type: 'variable', icon: '🎬' },
+    { id: 'gifts', name: 'هدايا ومساعدات', type: 'variable', icon: '🎁' },
+    { id: 'fees', name: 'رسوم بنكية', type: 'variable', icon: '🏦' },
+    { id: 'charity', name: 'تبرعات وصدقات', type: 'variable', icon: '🤲' },
+    { id: 'misc', name: 'متنوعات', type: 'variable', icon: '📦' }
+  ];
+  const CAR_SUBS = ['بنزين', 'صيانة وغيار', 'ترخيص وتأمين', 'كارتة وركنة', 'غسيل ومخالفات'];
+
+  // word -> [category, car sub]
+  const KEYWORDS = {
+    'قهوة': ['cafe'], 'قهوه': ['cafe'], 'كافيه': ['cafe'], 'كافية': ['cafe'], 'كوفي': ['cafe'], 'نسكافيه': ['cafe'],
+    'شاي': ['cafe'], 'مشروب': ['cafe'], 'مشروبات': ['cafe'], 'عصير': ['cafe'], 'ستاربكس': ['cafe'], 'كابتشينو': ['cafe'], 'لاتيه': ['cafe'],
+    'اكل': ['food'], 'أكل': ['food'], 'غدا': ['food'], 'غداء': ['food'], 'عشا': ['food'], 'عشاء': ['food'], 'فطار': ['food'], 'فطور': ['food'],
+    'مطعم': ['food'], 'طلبات': ['food'], 'طلبية': ['food'], 'طلبيه': ['food'], 'دليفري': ['food'], 'بيتزا': ['food'], 'شاورما': ['food'],
+    'كشري': ['food'], 'فول': ['food'], 'برجر': ['food'], 'سندوتش': ['food'], 'سندويتش': ['food'], 'كريب': ['food'], 'حلويات': ['food'],
+    'سوبرماركت': ['grocery'], 'ماركت': ['grocery'], 'بقالة': ['grocery'], 'بقاله': ['grocery'], 'خضار': ['grocery'], 'فاكهة': ['grocery'],
+    'فاكهه': ['grocery'], 'منظفات': ['grocery'], 'كارفور': ['grocery'], 'لحمة': ['grocery'], 'لحمه': ['grocery'], 'فراخ': ['grocery'],
+    'عيش': ['grocery'], 'لبن': ['grocery'], 'بيض': ['grocery'], 'مياه': ['grocery'],
+    'بنزين': ['car', 'بنزين'], 'بنزينة': ['car', 'بنزين'], 'سولار': ['car', 'بنزين'], 'وقود': ['car', 'بنزين'],
+    'زيت': ['car', 'صيانة وغيار'], 'صيانة': ['car', 'صيانة وغيار'], 'صيانه': ['car', 'صيانة وغيار'], 'فرامل': ['car', 'صيانة وغيار'],
+    'كاوتش': ['car', 'صيانة وغيار'], 'كاوتشات': ['car', 'صيانة وغيار'], 'تصليح': ['car', 'صيانة وغيار'], 'ميكانيكي': ['car', 'صيانة وغيار'],
+    'بطارية': ['car', 'صيانة وغيار'], 'غيار': ['car', 'صيانة وغيار'], 'عفشة': ['car', 'صيانة وغيار'],
+    'ترخيص': ['car', 'ترخيص وتأمين'], 'تأمين': ['car', 'ترخيص وتأمين'], 'تامين': ['car', 'ترخيص وتأمين'],
+    'كارتة': ['car', 'كارتة وركنة'], 'كارته': ['car', 'كارتة وركنة'], 'ركنة': ['car', 'كارتة وركنة'], 'ركنه': ['car', 'كارتة وركنة'],
+    'جراج': ['car', 'كارتة وركنة'], 'جراش': ['car', 'كارتة وركنة'], 'باركينج': ['car', 'كارتة وركنة'], 'منادي': ['car', 'كارتة وركنة'],
+    'غسيل': ['car', 'غسيل ومخالفات'], 'مخالفة': ['car', 'غسيل ومخالفات'], 'مخالفات': ['car', 'غسيل ومخالفات'], 'غرامة': ['car', 'غسيل ومخالفات'],
+    'تاكسي': ['transport'], 'اوبر': ['transport'], 'أوبر': ['transport'], 'uber': ['transport'], 'careem': ['transport'], 'ديدي': ['transport'],
+    'مترو': ['transport'], 'ميكروباص': ['transport'], 'توكتوك': ['transport'], 'اتوبيس': ['transport'], 'أتوبيس': ['transport'],
+    'مواصلات': ['transport'], 'مواصلة': ['transport'], 'قطر': ['transport'], 'قطار': ['transport'], 'سكوتر': ['transport'],
+    'كهربا': ['bills'], 'كهرباء': ['bills'], 'غاز': ['bills'], 'نت': ['bills'], 'انترنت': ['bills'], 'إنترنت': ['bills'],
+    'شحن': ['bills'], 'رصيد': ['bills'], 'باقة': ['bills'], 'باقه': ['bills'], 'فاتورة': ['bills'], 'فاتوره': ['bills'], 'موبايل': ['bills'],
+    'ايجار': ['housing'], 'إيجار': ['housing'], 'سباك': ['housing'], 'كهربائي': ['housing'],
+    'اشتراك': ['subs'], 'كلود': ['subs'], 'claude': ['subs'], 'نتفلكس': ['subs'], 'netflix': ['subs'], 'سبوتيفاي': ['subs'], 'شاهد': ['subs'],
+    'جيم': ['subs'],
+    'قسط': ['inst'],
+    'دكتور': ['health'], 'دكتورة': ['health'], 'صيدلية': ['health'], 'صيدليه': ['health'], 'دوا': ['health'], 'دواء': ['health'],
+    'علاج': ['health'], 'تحليل': ['health'], 'تحاليل': ['health'], 'مكملات': ['health'], 'اشعة': ['health'], 'أشعة': ['health'], 'سنان': ['health'],
+    'هدوم': ['personal'], 'لبس': ['personal'], 'جزمة': ['personal'], 'حلاق': ['personal'], 'حلاقة': ['personal'], 'برفان': ['personal'],
+    'كورس': ['edu'], 'كتاب': ['edu'], 'كتب': ['edu'], 'امتحان': ['edu'], 'كورسات': ['edu'],
+    'سينما': ['fun'], 'خروجة': ['fun'], 'خروجه': ['fun'], 'فسحة': ['fun'], 'فسحه': ['fun'], 'سفر': ['fun'], 'رحلة': ['fun'], 'رحله': ['fun'],
+    'هدية': ['gifts'], 'هديه': ['gifts'], 'هدايا': ['gifts'], 'عيدية': ['gifts'], 'عيديه': ['gifts'], 'مساعدة': ['gifts'], 'سلفة': ['gifts'],
+    'عمولة': ['fees'], 'عموله': ['fees'], 'رسوم': ['fees'],
+    'صدقة': ['charity'], 'صدقه': ['charity'], 'زكاة': ['charity'], 'زكاه': ['charity'], 'تبرع': ['charity'],
+    'متنوعات': ['misc']
+  };
+
+  const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+  // ---------- helpers ----------
+  function normDigits(s) {
+    return String(s == null ? '' : s)
+      .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))
+      .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06F0))
+      .replace(/٫/g, '.').replace(/٬/g, ',')
+      .replace(/[‎‏‪-‮⁦-⁩ ]/g, ' ');
+  }
+  function toNum(s) {
+    if (s == null) return NaN;
+    const n = parseFloat(String(s).replace(/,/g, ''));
+    return isFinite(n) ? n : NaN;
+  }
+  function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function dateKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dateTimeKey(d) { return dateKey(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+  function ymOf(s) { return String(s).slice(0, 7); }
+  function daysInMonth(y, m) { return new Date(y, m, 0).getDate(); } // m 1-12
+  function addMonths(ym, n) {
+    let [y, m] = ym.split('-').map(Number);
+    m += n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; }
+    return y + '-' + pad(m);
+  }
+  function monthLabel(ym) { const [y, m] = ym.split('-').map(Number); return MONTHS[m - 1] + ' ' + y; }
+  function validDate(y, m, d) { return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m); }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+  function hashText(s) {
+    const t = normDigits(s).replace(/\s+/g, ' ').trim();
+    let h1 = 0x811c9dc5, h2 = 5381;
+    for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); h1 = Math.imul(h1 ^ c, 16777619) >>> 0; h2 = ((h2 << 5) + h2 + c) >>> 0; }
+    return h1.toString(36) + h2.toString(36) + t.length.toString(36);
+  }
+  function normArabic(w) {
+    return String(w || '').toLowerCase().replace(/[ً-ْـ]/g, '')
+      .replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').trim();
+  }
+  function normMerchant(m) {
+    return normDigits(m || '').toUpperCase().replace(/[0-9]+/g, ' ').replace(/[^A-Z؀-ۿ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  // ---------- Arabic number words (for keyboard dictation) ----------
+  const NUM_WORDS = {
+    'واحد': 1, 'اتنين': 2, 'اثنين': 2, 'تلاتة': 3, 'تلاته': 3, 'ثلاثة': 3, 'تلات': 3, 'اربعة': 4, 'اربعه': 4, 'اربع': 4,
+    'خمسة': 5, 'خمسه': 5, 'خمس': 5, 'ستة': 6, 'سته': 6, 'ست': 6, 'سبعة': 7, 'سبعه': 7, 'سبع': 7, 'تمانية': 8, 'تمانيه': 8, 'ثمانية': 8, 'تمن': 8,
+    'تسعة': 9, 'تسعه': 9, 'تسع': 9, 'عشرة': 10, 'عشره': 10, 'عشر': 10, 'حداشر': 11, 'اتناشر': 12, 'تلتاشر': 13, 'اربعتاشر': 14,
+    'خمستاشر': 15, 'ستاشر': 16, 'سبعتاشر': 17, 'تمنتاشر': 18, 'تسعتاشر': 19, 'عشرين': 20, 'تلاتين': 30, 'ثلاثين': 30, 'اربعين': 40,
+    'خمسين': 50, 'ستين': 60, 'سبعين': 70, 'تمانين': 80, 'ثمانين': 80, 'تسعين': 90, 'مية': 100, 'ميه': 100, 'مائة': 100, 'مئة': 100, 'ميت': 100,
+    'ميتين': 200, 'مائتين': 200, 'متين': 200, 'تلتمية': 300, 'تلتميه': 300, 'ثلاثمائة': 300, 'ربعمية': 400, 'ربعميه': 400, 'اربعمائة': 400,
+    'خمسمية': 500, 'خمسميه': 500, 'خمسمائة': 500, 'ستمية': 600, 'ستميه': 600, 'ستمائة': 600, 'سبعمية': 700, 'سبعميه': 700, 'سبعمائة': 700,
+    'تمنمية': 800, 'تمنميه': 800, 'ثمانمائة': 800, 'تسعمية': 900, 'تسعميه': 900, 'تسعمائة': 900, 'نص': 0.5
+  };
+  const THOUSAND = { 'الف': 1, 'الاف': 1, 'الفين': 2, 'الفات': 1 };
+  function numWordValue(tok) {
+    let t = normArabic(tok);
+    if (t in NUM_WORDS || t in THOUSAND) return t;
+    if (t.length > 2 && t[0] === 'و' && (t.slice(1) in NUM_WORDS || t.slice(1) in THOUSAND)) return t.slice(1);
+    return null;
+  }
+  // returns {value, rest} or null
+  function parseNumberWords(tokens) {
+    let total = 0, cur = 0, found = false; const rest = [];
+    for (const tok of tokens) {
+      const w = numWordValue(tok);
+      if (w == null) { rest.push(tok); continue; }
+      found = true;
+      if (w in THOUSAND) {
+        if (w === 'الفين') { total += cur + 2000; cur = 0; }
+        else { total += (cur || 1) * 1000; cur = 0; }
+      } else if (w === 'نص') {
+        if (cur >= 100) cur += 50; else if (cur) cur += 0.5; else if (total) total += 500;
+      } else cur += NUM_WORDS[w];
+    }
+    if (!found) return null;
+    return { value: total + cur, rest };
+  }
+
+  // ---------- SMS parser ----------
+  const AMT = '([0-9][0-9,]*(?:\\.[0-9]+)?)';
+  function firstMatch(text, regs) { for (const r of regs) { const m = text.match(r); if (m) return m; } return null; }
+  function digitsAfter(text, wordRe) {
+    const m = text.match(wordRe);
+    if (!m) return null;
+    const seg = text.slice(m.index + m[0].length, m.index + m[0].length + 45);
+    // digits right after the word, or after رقم / المنتهي بـ / ending / a mask like *** xxx #
+    const d = seg.match(/^[\u0600-\u06FFa-z]*\s*[*xX•#]*\s*([0-9]{3,8})(?![0-9]|[.,][0-9])(?!\s*(?:جم|جنيه|EGP\b|LE\b))/i) ||
+      seg.match(/(?:رقم|المنتهي[ةه]?\s*ب\S*|ending(?:\s*(?:with|in))?|no\.?)\s*[*xX•#]*\s*([0-9]{3,8})(?![0-9]|[.,][0-9])/i) ||
+      seg.match(/[*xX•#]+\s*([0-9]{3,8})(?![0-9]|[.,][0-9])/);
+    return d ? d[1].slice(-4) : null;
+  }
+  function detectBank(t) {
+    if (/19666|\bCIB\b|التجاري الدولي/i.test(t)) return 'CIB';
+    if (/19623|\bNBE\b|البنك الأهلي|البنك الاهلي/i.test(t)) return 'NBE';
+    if (/19888|bnkmsr|banque misr|بنك مصر/i.test(t)) return 'BM';
+    return null;
+  }
+  function parseDateFrom(t, now) {
+    now = now || new Date();
+    let y, mo, d, m;
+    if ((m = t.match(/\b(20[0-9]{2})[-/.]([0-9]{1,2})[-/.]([0-9]{1,2})\b/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else if ((m = t.match(/\b([0-9]{1,2})[-/.]([0-9]{1,2})[-/.](20[0-9]{2})\b/))) { d = +m[1]; mo = +m[2]; y = +m[3]; }
+    else if ((m = t.match(/\b([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{2})(?![0-9])/))) { d = +m[1]; mo = +m[2]; y = 2000 + +m[3]; }
+    else if ((m = t.match(/(?:يوم|بتاريخ|في|تاريخ|on)\s*([0-9]{1,2})[-/]([0-9]{1,2})(?![-/0-9])/i))) {
+      // no year: read as day-month; if that is far in the past but month-day is recent, use month-day
+      const a = +m[1], b = +m[2];
+      const pick = (dd, mmo) => {
+        if (mmo < 1 || mmo > 12 || dd < 1 || dd > 31) return null;
+        let yy = now.getFullYear();
+        if (new Date(yy, mmo - 1, dd).getTime() - now.getTime() > 2 * 86400000) yy -= 1;
+        if (!validDate(yy, mmo, dd)) return null;
+        return { y: yy, mo: mmo, d: dd, age: (now.getTime() - new Date(yy, mmo - 1, dd).getTime()) / 86400000 };
+      };
+      const dm = pick(a, b), md = pick(b, a);
+      // take whichever reading is the most recent date (not in the future)
+      let c = dm || md;
+      if (dm && md && md.age < dm.age) c = md;
+      if (c) { d = c.d; mo = c.mo; y = c.y; }
+    }
+    if (!y || !validDate(y, mo, d)) return null;
+    let hh = 12, mm = 0;
+    const tm = t.match(/(?:^|[^0-9])([0-9]{1,2}):([0-9]{2})(?![0-9])/);
+    if (tm && +tm[1] < 24 && +tm[2] < 60) { hh = +tm[1]; mm = +tm[2]; }
+    return y + '-' + pad(mo) + '-' + pad(d) + 'T' + pad(hh) + ':' + pad(mm);
+  }
+  function cleanName(s) {
+    if (!s) return '';
+    return s.replace(/\s+/g, ' ').replace(/[.,،:]+$/, '').trim();
+  }
+
+  function parseSMS(raw, now) {
+    now = now || new Date();
+    const t = normDigits(raw).replace(/\s+/g, ' ').trim();
+    const r = { raw: String(raw || ''), text: t, hash: hashText(raw), kind: 'unknown', amount: null, currency: 'EGP', bank: detectBank(t),
+      accountDigits: null, cardDigits: null, ref: null, date: null, counterparty: '', merchant: '', balance: null, isCredit: false, ok: false };
+    if (!t) return r;
+
+    // statement (English or Arabic)
+    if (/statement/i.test(t) || /كشف حساب/.test(t)) {
+      const total = firstMatch(t, [new RegExp('total\\s*(?:amount|due)?\\s*(?:is|of)?\\s*:?\\s*(?:EGP|LE)?\\s*' + AMT, 'i'), new RegExp('(?:إجمالي|اجمالي|الإجمالي|الاجمالي)\\s*(?:المستحق|المبلغ)?\\s*:?\\s*(?:EGP|جم|جنيه)?\\s*' + AMT)]);
+      const min = firstMatch(t, [new RegExp('minimum\\s*(?:amount)?\\s*(?:due)?\\s*(?:is|of)?\\s*:?\\s*(?:EGP|LE)?\\s*' + AMT, 'i'), new RegExp('(?:الحد الأدنى|الحد الادنى)\\s*(?:للسداد|المطلوب)?\\s*:?\\s*(?:EGP|جم|جنيه)?\\s*' + AMT)]);
+      const due = firstMatch(t, [/due\s*(?:before|on|date|by)?\s*:?\s*([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{2,4})/i, /(?:قبل|تاريخ الاستحقاق|موعد السداد|ميعاد السداد)\s*:?\s*([0-9]{1,2})[/.-]([0-9]{1,2})[/.-]([0-9]{2,4})/]);
+      if (total) {
+        r.kind = 'statement'; r.ok = true; r.isCredit = true;
+        r.amount = toNum(total[1]);
+        r.statement = { total: toNum(total[1]), min: min ? toNum(min[1]) : null, due: null };
+        if (due) { let yy = +due[3]; if (yy < 100) yy += 2000; if (validDate(yy, +due[2], +due[1])) r.statement.due = yy + '-' + pad(+due[2]) + '-' + pad(+due[1]); }
+        r.cardDigits = digitsAfter(t, /card|بطاق|كارت/i);
+        r.date = dateTimeKey(now);
+        return r;
+      }
+    }
+
+    // amount + currency
+    const foreign = t.match(/(?:\b(?:USD|EUR|GBP|SAR|AED)|[$€])\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i) || t.match(/([0-9][0-9,]*(?:\.[0-9]+)?)\s*(USD|EUR|GBP|SAR|AED|دولار|يورو)/i);
+    const am = firstMatch(t, [
+      new RegExp('(?:بمبلغ|مبلغ|بقيمة|قيمة)\\s*:?\\s*(?:EGP|LE|جم|جنيه)?\\s*' + AMT),
+      new RegExp('\\b(?:EGP|LE)\\s*' + AMT, 'i'),
+      new RegExp(AMT + '\\s*(?:جم|جنيه|ج\\.م|EGP|LE)', 'i'),
+      new RegExp('(?:amount|of)\\s*(?:EGP|LE)?\\s*' + AMT, 'i')
+    ]);
+    if (am) r.amount = toNum(am[1]);
+    else if (foreign) { r.currency = 'FX'; r.amount = toNum(/[0-9]/.test(foreign[1]) ? foreign[1] : foreign[2]); }
+    if (foreign && am && foreign.index < am.index) { r.currency = 'FX'; }
+
+    r.accountDigits = digitsAfter(t, /حساب|account|acct|a\/c/i);
+    r.cardDigits = digitsAfter(t, /بطاق|كارت|card/i);
+    r.isCredit = /ائتمان|\bcredit\s*card\b/i.test(t);
+    const ref = t.match(/(?:مرجعي|المرجع|مرجع|ref(?:erence)?(?:\s*no)?\.?)\s*[:#]?\s*([A-Za-z0-9]{4,})/i);
+    if (ref) r.ref = ref[1];
+    r.date = parseDateFrom(t, now);
+    const bal = t.match(new RegExp('(?:الرصيد المتاح|الرصيد الحالي|الرصيد|available balance|avail\\.? bal\\.?|balance)\\s*(?:هو|is)?\\s*:?\\s*(?:EGP|LE|جم)?\\s*' + AMT, 'i'));
+    if (bal) r.balance = toNum(bal[1]);
+
+    const stop = '(?:\\s+(?:رقم مرجعي|برقم مرجعي|مرجعي|رقم المرجع|يوم|بتاريخ|في تاريخ|الساعة|الساعه|للمزيد)|$)';
+    const isIn = /(تم إضافة|تم اضافة|إضافة|اضافة|إيداع|ايداع|تم استلام|استلام|وارد|credited|received|deposit)/i.test(t);
+    const isRefund = /(استرداد|مرتجع|refund|reversal|إلغاء عملية|الغاء عملية)/i.test(t);
+    const isWithdraw = /(سحب نقدي|سحب|withdraw|\bATM\b|ماكينة|ماكينه|الصراف)/i.test(t) && !/تحويل/.test(t);
+    const isTransfer = /(تحويل|transfer|انستاباي|instapay)/i.test(t);
+    const isPurchase = /(خصم|شراء|purchase|debited|مشتريات|عملية|transaction|spent|used for|charged|\bpaid\b|\bPOS\b)/i.test(t);
+
+    if (isRefund) {
+      r.kind = 'refund';
+      const mm = t.match(new RegExp('(?:من|عند|from|\\bat\\b)\\s+(.+?)' + '(?:\\s+(?:في|بتاريخ|يوم|on|رقم|إلى|الى|الي|على|لبطاقتك|لحسابك|to)|$)', 'i'));
+      if (mm && !/^(حساب|بطاق|كارت)/.test(mm[1])) r.merchant = cleanName(mm[1]);
+    } else if (isWithdraw) {
+      r.kind = 'withdrawal';
+    } else if (isIn) {
+      r.kind = 'transfer_in';
+      const mm = t.match(new RegExp('(?:من|from)\\s+(.+?)' + stop, 'i'));
+      if (mm && !/^(حساب|بطاقة)/.test(mm[1])) r.counterparty = cleanName(mm[1]);
+    } else if (isTransfer) {
+      r.kind = 'transfer_out';
+      const mm = t.match(new RegExp('(?:إلى|الى|to)\\s+(.+?)' + stop, 'i'));
+      if (mm) r.counterparty = cleanName(mm[1]);
+    } else if (isPurchase || r.amount != null) {
+      r.kind = isPurchase ? 'purchase' : 'unknown';
+      const mm = t.match(/(?:عند|لدى|\bat\b)\s+(.+?)\s+(?:في|بتاريخ|يوم|\bon\b)\s/i) || t.match(/(?:عند|لدى|\bat\b)\s+([A-Za-z0-9 .&*'\-]+?)(?=\s+(?:on|in|using|with|via)\b|[.,]|$)/i);
+      if (mm) r.merchant = cleanName(mm[1]);
+    }
+    if (/apple pay/i.test(t)) r.via = 'Apple Pay';
+    r.ok = r.amount != null && isFinite(r.amount) && r.amount > 0 && r.kind !== 'unknown';
+    return r;
+  }
+
+  function startsWithName(name, prefix) {
+    if (!name || !prefix) return false;
+    return normArabic(name).startsWith(normArabic(prefix));
+  }
+
+  // ---------- Quick text ----------
+  const STOP = new Set(['ب', 'في', 'من', 'على', 'علي', 'جنيه', 'جنية', 'ج', 'جم', 'egp', 'le', 'و', 'دفعت', 'صرفت', 'اشتريت', 'ل', 'لل', 'بال', 'كاش', 'نقدي', 'فلوس', 'الكارت', 'بالكارت', 'كريدت', 'بالفيزا', 'فيزا']);
+  const FILLER = new Set(['مع', 'عند', 'عشان', 'علشان', 'صحابي', 'اصحابي', 'الجديدة', 'الجديد', 'النهارده', 'امبارح', 'حاجة', 'حاجات', 'تاني', 'كمان', 'بتاع', 'بتاعت', 'ده', 'دي', 'اللي', 'انا', 'ماما', 'بابا', 'البيت', 'الشغل']);
+  const KW_NORM = {};
+  for (const k of Object.keys(KEYWORDS)) KW_NORM[normArabic(k)] = { cat: KEYWORDS[k][0], sub: KEYWORDS[k][1] || null };
+  function stripPrefix(w) {
+    const n = normArabic(w);
+    const out = [n];
+    for (const p of ['ال', 'بال', 'لل', 'وال', 'و', 'ب', 'ل', 'فال']) if (n.startsWith(p) && n.length - p.length >= 2) out.push(n.slice(p.length));
+    return out;
+  }
+  function lookupWord(w, words) {
+    for (const v of stripPrefix(w)) if (KW_NORM[v]) return KW_NORM[v];
+    for (const v of stripPrefix(w)) if (words && words[v]) return words[v];
+    return null;
+  }
+  function accountHint(t) {
+    if (/بالكارت|بالفيزا|كريدت|الائتمان|\bcredit\b/i.test(t)) return 'card';
+    if (/التجاري|cib/i.test(t)) return 'CIB';
+    if (/الأهلي|الاهلي|nbe/i.test(t)) return 'NBE';
+    if (/بنك مصر|banque misr|(^|\s)bm(\s|$)/i.test(t)) return 'BM';
+    if (/كاش|نقدي/.test(t)) return 'cash';
+    return null;
+  }
+
+  function parseQuick(text, words) {
+    const t = normDigits(text).replace(/\s+/g, ' ').trim();
+    const res = { type: 'unknown', amount: null, label: '', cat: null, sub: null, hint: accountHint(t), raw: text };
+    if (!t) return res;
+    let tokens = t.split(' ');
+    // numeric amount
+    let amount = null; const rest = [];
+    for (const tok of tokens) {
+      const m = tok.match(/^([0-9][0-9,]*(?:\.[0-9]+)?)([^0-9.,]*)$/);
+      if (amount == null && m) { amount = toNum(m[1]); if (m[2]) rest.push(m[2]); }
+      else {
+        const m2 = tok.match(/^([^0-9]+?)([0-9][0-9,]*(?:\.[0-9]+)?)$/);
+        if (amount == null && m2 && !/^[a-z]/i.test(m2[1])) { amount = toNum(m2[2]); rest.push(m2[1]); } else rest.push(tok);
+      }
+    }
+    tokens = rest;
+    if (amount == null) {
+      const w = parseNumberWords(tokens);
+      if (w && w.value > 0) { amount = w.value; tokens = w.rest; }
+    }
+    res.amount = amount;
+    const first = normArabic(tokens[0] || '');
+    const joined = tokens.join(' ');
+    if (/^(سحبت|سحب|سحبنا)$/.test(first)) res.type = 'withdraw';
+    else if (/(^|\s)(مرتب|المرتب|راتب|الراتب|مرتبي)(\s|$)/.test(joined)) res.type = 'salary';
+    else if (/^(قبضت|جالي|جاتلي|وصلني|استلمت|دخلي|دخل)$/.test(first)) res.type = 'income';
+    else if (/(^|\s)(مرتجع|رجعت|استرجعت|استرجاع|ريفاند)(\s|$)/.test(joined)) res.type = 'refund';
+    else res.type = 'expense';
+    // label: drop command words, stop words and bank words
+    const drop = /^(سحبت|سحب|سحبنا|قبضت|جالي|جاتلي|وصلني|استلمت|مرتجع|رجعت|استرجعت|استرجاع|ريفاند|من|التجاري|الأهلي|الاهلي|بنك|مصر|cib|nbe)$/i;
+    const labelToks = tokens.filter(x => !drop.test(normArabic(x)) && !STOP.has(normArabic(x)));
+    res.label = labelToks.join(' ').trim();
+    if (res.type === 'expense' || res.type === 'refund') {
+      const key = normArabic(res.label);
+      if (words && key && words[key]) { res.cat = words[key].cat; res.sub = words[key].sub || null; }
+      else {
+        for (const tok of labelToks) {
+          const f = lookupWord(tok, words);
+          if (f) { res.cat = f.cat; res.sub = f.sub || null; break; }
+        }
+      }
+    }
+    if (!(amount > 0)) res.type = res.type === 'withdraw' ? 'withdraw' : res.type;
+    return res;
+  }
+  // words to remember after the user picks a category
+  function learnWords(label, cat, sub) {
+    const out = {};
+    const key = normArabic(label);
+    if (!key) return out;
+    out[key] = { cat, sub: sub || null };
+    const toks = key.split(' ');
+    if (toks.length > 1) for (const tok of toks) {
+      if (tok.length < 3 || STOP.has(tok) || FILLER.has(tok) || numWordValue(tok)) continue;
+      if (stripPrefix(tok).some(v => KW_NORM[v])) continue; // never override a built-in keyword
+      out[tok] = { cat, sub: sub || null };
+    }
+    return out;
+  }
+
+  // ---------- default state ----------
+  function defaultState(now) {
+    now = now || new Date();
+    return {
+      app: 'masarefy', version: 1,
+      createdAt: dateTimeKey(now),
+      trackingStart: dateKey(now),
+      settings: { namePrefix: '', pinHash: null, pinSalt: null, lastBackup: null, quickAccount: 'cash', withdrawAccount: 'bank1', setupDone: false },
+      // generic accounts; personal names, banks, card limit and debt come from the setup file or first-run setup
+      accounts: [
+        { id: 'bank1', name: 'الحساب البنكي الأول', short: 'Bank 1', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
+        { id: 'bank2', name: 'الحساب البنكي التاني', short: 'Bank 2', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
+        { id: 'bank3', name: 'الحساب البنكي التالت', short: 'Bank 3', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
+        { id: 'bank4', name: 'الحساب البنكي الرابع', short: 'Bank 4', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
+        { id: 'card', name: 'الكارت الائتماني', short: 'Credit card', bank: null, type: 'card', digits: [], cardDigits: [], opening: 0,
+          limit: null, dueDate: null, minDue: 0, statementTotal: null, statementDate: null, lastStatementNote: '' },
+        { id: 'cash', name: 'محفظة الكاش', short: 'Cash', bank: null, type: 'cash', digits: [], cardDigits: [], opening: 0 }
+      ],
+      categories: CATEGORIES.map(c => Object.assign({}, c)),
+      txs: [],
+      // firstMonth = month of instalment #1; count = total instalments
+      instalments: [],
+      fixed: [],
+      merchants: {},
+      words: {},
+      smsLog: {}
+    };
+  }
+
+  function catById(state, id) { return (state.categories || CATEGORIES).find(c => c.id === id) || { id, name: id || 'بدون بند', type: 'variable', icon: '•' }; }
+  function account(state, id) { return state.accounts.find(a => a.id === id); }
+
+  // ---------- account matching ----------
+  function digitsMatch(list, d) {
+    if (!d) return false;
+    return (list || []).some(x => { x = String(x).replace(/\D/g, ''); return x && (x.endsWith(d) || d.endsWith(x)) && Math.min(x.length, d.length) >= 3; });
+  }
+  function matchAccount(state, p) {
+    const accs = state.accounts;
+    if (p.cardDigits) { const a = accs.find(a => digitsMatch(a.cardDigits, p.cardDigits)); if (a) return { id: a.id, sure: true }; }
+    if (p.accountDigits) { const a = accs.find(a => digitsMatch(a.digits, p.accountDigits)); if (a) return { id: a.id, sure: true }; }
+    let cands = accs.filter(a => a.type !== 'cash');
+    if (p.bank) { const b = cands.filter(a => a.bank === p.bank); if (b.length) cands = b; }
+    if (p.isCredit || p.kind === 'statement') { const c = cands.filter(a => a.type === 'card'); if (c.length) cands = c; }
+    else { const b = cands.filter(a => a.type === 'bank'); if (b.length) cands = b; }
+    if (cands.length === 1) return { id: cands[0].id, sure: false, guessed: true };
+    return { id: cands[0] ? cands[0].id : null, sure: false, guessed: false, options: cands.map(a => a.id) };
+  }
+
+  function findMerchant(state, name) {
+    const key = normMerchant(name);
+    if (!key) return null;
+    const mem = state.merchants || {};
+    if (mem[key]) return mem[key];
+    let best = null, bestLen = 0;
+    for (const k of Object.keys(mem)) {
+      if ((key.includes(k) || k.includes(key)) && k.length > bestLen && Math.min(k.length, key.length) >= 4) { best = mem[k]; bestLen = k.length; }
+    }
+    return best;
+  }
+
+  // ---------- balances ----------
+  function txEffects(tx) {
+    // returns [[accountId, delta], ...]
+    const amt = round2(tx.amount), fee = round2(tx.fee || 0);
+    switch (tx.type) {
+      case 'expense': return [[tx.accountId, -(amt + fee)]];
+      case 'income': return [[tx.accountId, amt]];
+      case 'refund': return [[tx.accountId, amt]];
+      case 'transfer': return [[tx.accountId, -amt], [tx.toAccountId, amt]];
+      case 'adjust': return [[tx.accountId, amt]];
+      default: return [];
+    }
+  }
+  function balances(state, upToDate) {
+    // upToDate: 'YYYY-MM-DDTHH:mm' or 'YYYY-MM-DD' (inclusive)
+    const lim = upToDate ? (upToDate.length === 10 ? upToDate + 'T23:59' : upToDate) : null;
+    const b = {};
+    for (const a of state.accounts) b[a.id] = round2(a.opening || 0);
+    for (const tx of state.txs) {
+      if (lim && tx.date > lim) continue;
+      for (const [id, d] of txEffects(tx)) if (id in b) b[id] = round2(b[id] + d);
+    }
+    for (const p of state.instalments || []) {
+      if (!p.addsDebt || !p.purchaseDate) continue;
+      if (lim && p.purchaseDate > lim) continue;
+      if (p.accountId in b) b[p.accountId] = round2(b[p.accountId] - round2(p.monthly * p.count));
+    }
+    return b;
+  }
+
+  // ---------- instalments ----------
+  function instalmentDates(p) {
+    const out = [];
+    for (let k = 0; k < p.count; k++) {
+      const ym = addMonths(p.firstMonth, k);
+      const [y, m] = ym.split('-').map(Number);
+      const d = Math.min(p.day || 1, daysInMonth(y, m));
+      out.push(ym + '-' + pad(d));
+    }
+    return out;
+  }
+  function instalmentStatus(p, today) {
+    const ds = instalmentDates(p);
+    const paid = ds.filter(d => d <= today).length;
+    const left = p.count - paid;
+    return { paid, left, next: ds.find(d => d > today) || null, last: ds[ds.length - 1], lastYm: ymOf(ds[ds.length - 1]), remainingAmount: round2(left * p.monthly) };
+  }
+  // instalment entries that count as spending in month ym (only after tracking start, and only up to today)
+  function instalmentEntries(state, ym, today) {
+    const out = [];
+    for (const p of state.instalments || []) {
+      instalmentDates(p).forEach((d, i) => {
+        if (ymOf(d) !== ym) return;
+        if (d < state.trackingStart) return;
+        if (today && d > today) return;
+        out.push({ date: d + 'T00:00', amount: round2(p.monthly), cat: 'inst', sub: null, merchant: p.merchant, fixed: true, accountId: p.accountId, kind: 'instalment', planId: p.id, n: i + 1 });
+      });
+    }
+    return out;
+  }
+  function instalmentsDueInMonth(state, ym) {
+    let sum = 0;
+    for (const p of state.instalments || []) for (const d of instalmentDates(p)) if (ymOf(d) === ym) sum += p.monthly;
+    return round2(sum);
+  }
+
+  // ---------- reports ----------
+  function isFixedTx(state, tx) { return !!tx.fixedId || catById(state, tx.cat).type === 'fixed'; }
+  function spendEntries(state, ym, today) {
+    const out = [];
+    for (const tx of state.txs) {
+      if (ymOf(tx.date) !== ym) continue;
+      if (tx.type === 'expense') out.push({ date: tx.date, amount: round2(tx.amount + (tx.fee || 0)), cat: tx.cat || 'misc', sub: tx.sub || null, merchant: tx.merchant || tx.note || '', fixed: isFixedTx(state, tx), accountId: tx.accountId, kind: 'expense', txId: tx.id });
+      else if (tx.type === 'refund') out.push({ date: tx.date, amount: -round2(tx.amount), cat: tx.cat || 'misc', sub: tx.sub || null, merchant: tx.merchant || tx.note || '', fixed: isFixedTx(state, tx), accountId: tx.accountId, kind: 'refund', txId: tx.id });
+    }
+    return out.concat(instalmentEntries(state, ym, today));
+  }
+  function groupSum(entries, keyFn) {
+    const m = {};
+    for (const e of entries) { const k = keyFn(e); if (k == null) continue; m[k] = round2((m[k] || 0) + e.amount); }
+    return m;
+  }
+  function monthReport(state, ym, today) {
+    const entries = spendEntries(state, ym, today);
+    const total = round2(entries.reduce((s, e) => s + e.amount, 0));
+    const byCatMap = groupSum(entries, e => e.cat);
+    const prevYm = addMonths(ym, -1);
+    const prevEntries = spendEntries(state, prevYm, today);
+    const prevMap = groupSum(prevEntries, e => e.cat);
+    const prevTotal = round2(prevEntries.reduce((s, e) => s + e.amount, 0));
+    const cats = Array.from(new Set(Object.keys(byCatMap).concat(Object.keys(prevMap))));
+    const byCat = cats.map(id => ({ id, cat: catById(state, id), amount: byCatMap[id] || 0, prev: prevMap[id] || 0,
+      pct: total > 0 ? Math.round(((byCatMap[id] || 0) / total) * 1000) / 10 : 0 }))
+      .sort((a, b) => b.amount - a.amount);
+    const fixedTotal = round2(entries.filter(e => e.fixed).reduce((s, e) => s + e.amount, 0));
+    const merchants = groupSum(entries.filter(e => e.kind !== 'instalment' && e.merchant), e => normMerchant(e.merchant) || e.merchant);
+    const merchantNames = {};
+    for (const e of entries) if (e.merchant) merchantNames[normMerchant(e.merchant) || e.merchant] = e.merchant;
+    const topMerchants = Object.keys(merchants).map(k => ({ name: merchantNames[k], amount: merchants[k] })).filter(x => x.amount > 0)
+      .sort((a, b) => b.amount - a.amount).slice(0, 8);
+    const carEntries = entries.filter(e => e.cat === 'car');
+    const carBySubMap = groupSum(carEntries, e => e.sub || 'أخرى');
+    const carBySub = Object.keys(carBySubMap).map(k => ({ sub: k, amount: carBySubMap[k] })).sort((a, b) => b.amount - a.amount);
+    const carTotal = round2(carEntries.reduce((s, e) => s + e.amount, 0));
+    let salary = 0, otherIncome = 0;
+    for (const tx of state.txs) if (ymOf(tx.date) === ym && tx.type === 'income') { if (tx.incomeKind === 'salary') salary += tx.amount; else otherIncome += tx.amount; }
+    // per account
+    const [y, m] = ym.split('-').map(Number);
+    const endDate = ym + '-' + pad(daysInMonth(y, m));
+    const startPrev = addMonths(ym, -1); const [py, pm] = startPrev.split('-').map(Number);
+    const beginBal = balances(state, startPrev + '-' + pad(daysInMonth(py, pm)));
+    const endBal = balances(state, endDate);
+    const accounts = state.accounts.map(a => {
+      let inn = 0, out = 0;
+      for (const tx of state.txs) {
+        if (ymOf(tx.date) !== ym) continue;
+        for (const [id, d] of txEffects(tx)) if (id === a.id) { if (d > 0) inn += d; else out -= d; }
+      }
+      for (const p of state.instalments || []) if (p.addsDebt && p.purchaseDate && ymOf(p.purchaseDate) === ym && p.accountId === a.id) out += p.monthly * p.count;
+      return { id: a.id, name: a.name, type: a.type, in: round2(inn), out: round2(out), begin: beginBal[a.id], end: endBal[a.id] };
+    });
+    const instThisMonth = round2(entries.filter(e => e.kind === 'instalment').reduce((s, e) => s + e.amount, 0));
+    const instDueMonth = instalmentsDueInMonth(state, ym);
+    let instRemaining = 0;
+    for (const p of state.instalments || []) for (const d of instalmentDates(p)) if (ymOf(d) > ym) instRemaining += p.monthly;
+    return { ym, total, prevTotal, byCat, fixedTotal, variableTotal: round2(total - fixedTotal), topMerchants, carBySub, carTotal,
+      salary: round2(salary), otherIncome: round2(otherIncome), accounts, instThisMonth, instDueMonth, instRemaining: round2(instRemaining), entries };
+  }
+
+  // ---------- fixed expenses ----------
+  function fixedStatus(state, ym, today) {
+    return (state.fixed || []).map(f => {
+      const paidTx = state.txs.filter(tx => tx.fixedId === f.id && ymOf(tx.date) === ym && tx.type === 'expense');
+      const paid = round2(paidTx.reduce((s, t) => s + t.amount + (t.fee || 0), 0));
+      let dueDate = null, dueSoon = false, overdue = false;
+      if (f.day) {
+        const [y, m] = ym.split('-').map(Number);
+        dueDate = ym + '-' + pad(Math.min(f.day, daysInMonth(y, m)));
+        if (today && !paidTx.length) {
+          const diff = (new Date(dueDate + 'T00:00') - new Date(today + 'T00:00')) / 86400000;
+          dueSoon = diff >= 0 && diff <= 3; overdue = diff < 0;
+        }
+      }
+      return { item: f, paid, done: paidTx.length > 0, dueDate, dueSoon, overdue };
+    });
+  }
+  function suggestFixed(state, tx) {
+    if (tx.type !== 'expense') return null;
+    const ym = ymOf(tx.date);
+    const text = normArabic((tx.merchant || '') + ' ' + (tx.note || '') + ' ' + (tx.label || ''));
+    const open = fixedStatus(state, ym).filter(s => !s.done).map(s => s.item);
+    const byKw = open.filter(f => (f.keywords || []).some(k => { k = normArabic(k); return k && (k.length > 2 ? text.includes(k) : text.split(/\s+/).includes(k)); }));
+    const sameCatKw = byKw.filter(f => f.cat === tx.cat);
+    if (sameCatKw.length) return sameCatKw[0].id;
+    return null;
+  }
+
+  // ---------- duplicates ----------
+  function findDuplicate(state, p) {
+    if (state.smsLog && state.smsLog[p.hash]) return { reason: 'same' };
+    if (p.ref) { const t = state.txs.find(x => x.ref && x.ref === p.ref); if (t) return { reason: 'ref', tx: t }; }
+    return null;
+  }
+  // an incoming transfer that was already recorded as an internal transfer (from the other side)
+  function findInternalPair(state, toAccountId, amount, date) {
+    const t0 = new Date(date).getTime();
+    return state.txs.find(x => x.type === 'transfer' && x.toAccountId === toAccountId && Math.abs(x.amount - amount) < 0.01 && !x.pairedIn &&
+      Math.abs(new Date(x.date).getTime() - t0) <= 3 * 86400000) || null;
+  }
+  // an income already recorded on the destination that is really this internal transfer
+  function findIncomeForInternal(state, toAccountId, amount, date) {
+    const t0 = new Date(date).getTime();
+    return state.txs.find(x => x.type === 'income' && x.incomeKind !== 'salary' && x.accountId === toAccountId && Math.abs(x.amount - amount) < 0.01 &&
+      Math.abs(new Date(x.date).getTime() - t0) <= 3 * 86400000) || null;
+  }
+
+  // ---------- card ----------
+  function cardInfo(state, id, today) {
+    const a = account(state, id || 'card') || state.accounts.find(x => x.type === 'card');
+    if (!a) return null;
+    const bal = balances(state)[a.id];
+    const debt = round2(Math.max(0, -bal));
+    const available = round2((a.limit || 0) - debt);
+    let daysToDue = null;
+    if (a.dueDate && today) daysToDue = Math.round((new Date(a.dueDate + 'T00:00') - new Date(today + 'T00:00')) / 86400000);
+    let paidSinceStatement = 0;
+    if (a.statementDate) for (const tx of state.txs) if (tx.type === 'transfer' && tx.toAccountId === a.id && tx.date.slice(0, 10) >= a.statementDate) paidSinceStatement += tx.amount;
+    const statementPaid = a.statementTotal != null && paidSinceStatement >= a.statementTotal - 0.01;
+    const minPaid = a.minDue != null && a.minDue > 0 && paidSinceStatement >= a.minDue - 0.01;
+    return { account: a, debt, available, limit: a.limit, dueDate: a.dueDate, daysToDue, minDue: a.minDue, statementTotal: a.statementTotal,
+      paidSinceStatement: round2(paidSinceStatement), statementPaid, minPaid };
+  }
+
+  // move a passed due date forward one month at a time (when no new statement came)
+  function rollDueDate(a, today) {
+    if (!a || !a.dueDate || !today) return false;
+    let changed = false, guard = 0;
+    while (guard++ < 24 && (new Date(today + 'T00:00') - new Date(a.dueDate + 'T00:00')) / 86400000 > 10) {
+      const [y, m, d] = a.dueDate.split('-').map(Number);
+      const ym = addMonths(y + '-' + pad(m), 1); const [ny, nm] = ym.split('-').map(Number);
+      a.dueDate = ym + '-' + pad(Math.min(d, daysInMonth(ny, nm)));
+      a.statementTotal = null; a.minDue = null; a.statementDate = null; a.lastStatementNote = 'لما توصلك رسالة الكشف الجديد الصقها';
+      changed = true;
+    }
+    return changed;
+  }
+
+  // ---------- CSV ----------
+  function csvCell(v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  const TYPE_NAMES = { expense: 'مصروف', income: 'دخل', transfer: 'تحويل بين حساباتي', refund: 'مرتجع', adjust: 'تصحيح رصيد' };
+  function monthCSV(state, ym, today) {
+    const rows = [['التاريخ', 'النوع', 'المبلغ', 'مصاريف تحويل عملة', 'الحساب', 'إلى حساب', 'البند', 'بند العربية', 'المتجر أو الشخص', 'ملاحظة', 'ثابت']];
+    const accName = id => (account(state, id) || {}).name || '';
+    const txs = state.txs.filter(t => ymOf(t.date) === ym).sort((a, b) => a.date.localeCompare(b.date));
+    for (const t of txs) rows.push([t.date.replace('T', ' '), TYPE_NAMES[t.type] || t.type, t.amount, t.fee || '', accName(t.accountId), accName(t.toAccountId),
+      t.cat ? catById(state, t.cat).name : (t.type === 'income' ? (t.incomeKind === 'salary' ? 'مرتب' : 'فلوس واصلة') : ''), t.sub || '', t.merchant || '', t.note || '', t.type === 'expense' && isFixedTx(state, t) ? 'نعم' : '']);
+    for (const e of instalmentEntries(state, ym, today)) rows.push([e.date.slice(0, 10), 'قسط', e.amount, '', accName(e.accountId), '', catById(state, 'inst').name, '', e.merchant, 'قسط ' + e.n, 'نعم']);
+    return '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+  }
+
+  // ---------- import validation ----------
+  function validateBackup(obj) {
+    if (!obj || obj.app !== 'masarefy' || !Array.isArray(obj.accounts) || !Array.isArray(obj.txs)) return false;
+    return true;
+  }
+  // ---------- personal setup file (kept out of the app code) ----------
+  const BANKS = ['CIB', 'NBE', 'BM'];
+  function validateSetup(obj) {
+    return !!(obj && obj.app === 'masarefy-setup' && (Array.isArray(obj.accounts) || Array.isArray(obj.instalments) || Array.isArray(obj.fixed) || obj.merchants || obj.namePrefix));
+  }
+  // Merges the setup file into the state. Safe to run more than once: same file, same result.
+  // Opening balance, card debt, limit and due date are only filled before the first setup is saved
+  // (or when empty), so a later import never overwrites what the app already tracks.
+  function applySetup(state, obj) {
+    const out = { accounts: 0, instalments: 0, fixed: 0, merchants: 0, namePrefix: false };
+    if (!validateSetup(obj)) return null;
+    const early = !state.settings.setupDone;
+    if (typeof obj.namePrefix === 'string' && obj.namePrefix.trim()) { state.settings.namePrefix = obj.namePrefix.trim(); out.namePrefix = true; }
+    for (const x of obj.accounts || []) {
+      if (!x || !x.id) continue;
+      let a = account(state, x.id);
+      if (!a) {
+        const type = ['bank', 'card', 'cash'].includes(x.type) ? x.type : 'bank';
+        a = { id: String(x.id), name: '', short: '', bank: null, type, digits: [], cardDigits: [], opening: 0 };
+        if (type === 'card') Object.assign(a, { limit: null, dueDate: null, minDue: 0, statementTotal: null, statementDate: null, lastStatementNote: '' });
+        const cashAt = state.accounts.findIndex(y => y.type === 'cash');
+        state.accounts.splice(cashAt < 0 ? state.accounts.length : cashAt, 0, a);
+      }
+      if (x.name) a.name = String(x.name);
+      if (x.short) a.short = String(x.short);
+      if (x.bank !== undefined) a.bank = BANKS.includes(x.bank) ? x.bank : null;
+      const used = state.txs.some(t => t.accountId === a.id || t.toAccountId === a.id);
+      if (x.opening != null && isFinite(+x.opening) && early && !used) a.opening = round2(+x.opening);
+      if (a.type === 'card') {
+        if (x.debt != null && isFinite(+x.debt) && early && !used) a.opening = -round2(Math.abs(+x.debt));
+        if (x.limit != null && isFinite(+x.limit) && (early || a.limit == null)) a.limit = round2(+x.limit);
+        if (x.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(x.dueDate) && (early || !a.dueDate)) a.dueDate = x.dueDate;
+        if (x.statementNote && (early || !a.lastStatementNote)) a.lastStatementNote = String(x.statementNote);
+      }
+      out.accounts++;
+    }
+    const cardId = (state.accounts.find(a => a.type === 'card') || {}).id || null;
+    state.instalments = state.instalments || [];
+    for (const x of obj.instalments || []) {
+      if (!x || !x.merchant || !(+x.monthly > 0) || !/^\d{4}-\d{2}$/.test(x.firstMonth || '')) continue;
+      const p = { id: x.id ? String(x.id) : 'setup_' + hashText(x.merchant + '|' + x.monthly + '|' + x.firstMonth), merchant: String(x.merchant), monthly: round2(+x.monthly),
+        count: Math.max(1, parseInt(x.count, 10) || 6), firstMonth: x.firstMonth, day: Math.min(31, Math.max(1, parseInt(x.day, 10) || 31)),
+        accountId: x.accountId && account(state, x.accountId) ? x.accountId : cardId, addsDebt: !!x.addsDebt, purchaseDate: x.purchaseDate || null };
+      const same = state.instalments.findIndex(q => q.id === p.id || (q.merchant === p.merchant && q.monthly === p.monthly && q.firstMonth === p.firstMonth && q.count === p.count));
+      if (same >= 0) state.instalments[same] = Object.assign({}, state.instalments[same], p, { id: state.instalments[same].id }); else state.instalments.push(p);
+      out.instalments++;
+    }
+    state.fixed = state.fixed || [];
+    for (const x of obj.fixed || []) {
+      if (!x || !x.name) continue;
+      const f = { id: x.id ? String(x.id) : 'fx_' + hashText(x.name), name: String(x.name), amount: round2(+x.amount || 0), cat: catById(state, x.cat).id || 'misc',
+        accountId: x.accountId && account(state, x.accountId) ? x.accountId : null, keywords: Array.isArray(x.keywords) ? x.keywords.map(String) : [] };
+      if (+x.fee > 0) f.fee = round2(+x.fee);
+      const i = state.fixed.findIndex(q => q.id === f.id || q.name === f.name);
+      if (i >= 0) { const old = state.fixed[i]; state.fixed[i] = Object.assign({}, old, f, { id: old.id, day: old.day != null ? old.day : (x.day != null ? x.day : null) }); }
+      else state.fixed.push(Object.assign(f, { day: x.day != null ? x.day : null }));
+      out.fixed++;
+    }
+    state.merchants = state.merchants || {};
+    for (const k of Object.keys(obj.merchants || {})) {
+      const v = obj.merchants[k]; const key = normMerchant(k);
+      if (!key || !v || !v.cat) continue;
+      state.merchants[key] = { cat: v.cat, sub: v.sub || null }; out.merchants++;
+    }
+    return out;
+  }
+  function migrate(s) {
+    const d = defaultState();
+    for (const k of Object.keys(d)) if (s[k] == null) s[k] = d[k];
+    s.settings = Object.assign({}, d.settings, s.settings);
+    for (const a of s.accounts) { a.digits = a.digits || []; a.cardDigits = a.cardDigits || []; }
+    return s;
+  }
+
+  return { CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
+    uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
+    catById, account, matchAccount, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
+    monthReport, fixedStatus, suggestFixed, findDuplicate, findInternalPair, findIncomeForInternal, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
+});

@@ -1,0 +1,243 @@
+{
+ "app": "masarefy-setup",
+ "version": 1,
+ "note": "ملف بياناتك الشخصية. متحطوش على GitHub. افتحه من التطبيق: الإعدادات أو أول تشغيل.",
+ "namePrefix": "كريم",
+ "accounts": [
+  {
+   "id": "bank1",
+   "name": "البنك التجاري الدولي",
+   "short": "CIB",
+   "bank": "CIB"
+  },
+  {
+   "id": "bank2",
+   "name": "البنك الأهلي، الحساب الأول",
+   "short": "NBE 1",
+   "bank": "NBE"
+  },
+  {
+   "id": "bank3",
+   "name": "البنك الأهلي، الحساب التاني",
+   "short": "NBE 2",
+   "bank": "NBE"
+  },
+  {
+   "id": "bank4",
+   "name": "بنك مصر",
+   "short": "Banque Misr",
+   "bank": "BM"
+  },
+  {
+   "id": "card",
+   "name": "كارت بنك مصر الائتماني",
+   "short": "BM Credit",
+   "bank": "BM",
+   "type": "card",
+   "debt": 18980.42,
+   "limit": 43000,
+   "dueDate": "2026-12-26",
+   "statementNote": "كشف نوفمبر 15,448.24 اتدفع يوم 1 ديسمبر"
+  }
+ ],
+ "instalments": [
+  {
+   "id": "inst1",
+   "merchant": "MF Supplement",
+   "monthly": 232.66,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst2",
+   "merchant": "Talabat",
+   "monthly": 258.3,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst3",
+   "merchant": "Olive Young",
+   "monthly": 291.84,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst4",
+   "merchant": "Olive Young Doota",
+   "monthly": 742.08,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst5",
+   "merchant": "GS25",
+   "monthly": 195.89,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst6",
+   "merchant": "Joosikhwe",
+   "monthly": 438.44,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst7",
+   "merchant": "Olive Young Doota",
+   "monthly": 384.37,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst8",
+   "merchant": "Talabat",
+   "monthly": 321.68,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst9",
+   "merchant": "Joosikhwe",
+   "monthly": 425.51,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst10",
+   "merchant": "Tie House",
+   "monthly": 1056.56,
+   "count": 6,
+   "firstMonth": "2026-10",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  },
+  {
+   "id": "inst11",
+   "merchant": "EasyKash",
+   "monthly": 1417.0,
+   "count": 6,
+   "firstMonth": "2026-09",
+   "day": 31,
+   "accountId": "card",
+   "addsDebt": false
+  }
+ ],
+ "fixed": [
+  {
+   "id": "fx_claude",
+   "name": "اشتراك كلود",
+   "amount": 999.99,
+   "fee": 30,
+   "cat": "subs",
+   "day": null,
+   "accountId": "card",
+   "keywords": [
+    "claude",
+    "كلود",
+    "apple",
+    "anthropic"
+   ]
+  },
+  {
+   "id": "fx_food",
+   "name": "أكل الشهر",
+   "amount": 3000,
+   "cat": "food",
+   "day": 1,
+   "accountId": null,
+   "keywords": [
+    "اكل الشهر",
+    "أكل الشهر"
+   ]
+  },
+  {
+   "id": "fx_mobile",
+   "name": "نت الموبايل والشحن",
+   "amount": 500,
+   "cat": "bills",
+   "day": null,
+   "accountId": null,
+   "keywords": [
+    "شحن",
+    "باقة",
+    "موبايل",
+    "رصيد",
+    "vodafone",
+    "orange",
+    "etisalat",
+    "we"
+   ]
+  },
+  {
+   "id": "fx_home",
+   "name": "النت الأرضي",
+   "amount": 500,
+   "cat": "bills",
+   "day": null,
+   "accountId": null,
+   "keywords": [
+    "نت",
+    "انترنت",
+    "الأرضي",
+    "الارضي"
+   ]
+  },
+  {
+   "id": "fx_elec",
+   "name": "الكهربا",
+   "amount": 500,
+   "cat": "bills",
+   "day": null,
+   "accountId": null,
+   "keywords": [
+    "كهربا",
+    "كهرباء"
+   ]
+  }
+ ],
+ "merchants": {
+  "CIRCLE K": {
+   "cat": "cafe"
+  },
+  "FAWRY MOBIL": {
+   "cat": "car",
+   "sub": "بنزين"
+  },
+  "APPLE": {
+   "cat": "subs"
+  },
+  "TALABAT": {
+   "cat": "food"
+  }
+ }
+}

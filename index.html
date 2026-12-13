@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مصاريفي</title>
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="مصاريفي">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="lock" class="lock" hidden></div>
+<header class="top">
+  <h1 id="title">مصاريفي</h1>
+</header>
+<main id="view" aria-live="polite"></main>
+<nav class="tabs" id="tabs">
+  <button data-tab="home" class="on"><span class="ti">🏠</span><span>الرئيسية</span></button>
+  <button data-tab="txs"><span class="ti">📋</span><span>الحركات</span></button>
+  <button data-tab="report"><span class="ti">📊</span><span>التقرير</span></button>
+  <button data-tab="card"><span class="ti">💳</span><span>الكارت</span></button>
+  <button data-tab="settings"><span class="ti">⚙️</span><span>الإعدادات</span></button>
+</nav>
+<div id="sheetWrap" class="sheet-wrap" hidden>
+  <div class="sheet-bg" data-action="closeSheet"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true"></div>
+</div>
+<div id="askWrap" class="ask-wrap" hidden><div class="sheet-bg"></div><div class="ask-box" id="askBox" role="alertdialog" aria-modal="true"></div></div>
+<div id="toast" class="toast" hidden></div>
+<noscript>التطبيق محتاج تشغيل الجافاسكريبت.</noscript>
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
