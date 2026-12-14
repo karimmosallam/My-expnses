@@ -2,17 +2,49 @@
 (function () {
   'use strict';
   const C = window.Core;
+  const ICONS = window.ICONS || {};
   const KEY = 'masarefy_v1';
-  const COLORS = ['#0f766e', '#e67e22', '#2e86c1', '#8e44ad', '#c0392b', '#16a085', '#d4ac0d', '#7f8c8d', '#e84393', '#27ae60', '#34495e'];
   let S;
   let view = 'home';
   let month = C.ymOf(today());
   let txAccountFilter = 'all';
+  let txCatFilter = null;  // category id when opened from a report row or an alert
+  let txQuery = '';
+  let txMode = 'list';     // list | cal
+  let calSel = null;       // selected calendar day
+  let trendCat = 'all';
   let pendingQuick = null; // quick entry waiting for a category or account
   let draft = null;        // entry sheet state
   let toastTimer = null;
   let lastView = null;
   const openSecs = new Set(); // collapsible sections the user opened (kept across re-renders)
+
+  // ---------- language ----------
+  let LANG = 'ar';
+  function LANG_EN_SEARCH(tx) { if (L('a','b') !== 'b') return ''; const TN = { expense: 'expense', income: 'income', transfer: 'transfer', refund: 'refund', adjust: 'adjustment' }; return (tx.cat ? catName(cat(tx.cat)) : '') + ' ' + (TN[tx.type] || '') + ' ' + accName(tx.accountId); }
+function SEP() { return L('، ', ', '); }
+function L(ar, en) { return LANG === 'en' ? en : ar; }
+  function cu() { return L('ج', 'EGP'); }
+  function applyLang() {
+    LANG = S && S.settings && S.settings.lang === 'en' ? 'en' : 'ar';
+    C.setLang(LANG);
+    const h = document.documentElement;
+    h.lang = LANG; h.dir = LANG === 'en' ? 'ltr' : 'rtl';
+    document.title = L('مصاريفي', 'Masarefy');
+  }
+  const CAT_EN = { food: 'Food & delivery', cafe: 'Cafes & coffee', grocery: 'Groceries & home', car: 'Car', transport: 'Transport', bills: 'Bills & utilities', housing: 'Housing',
+    subs: 'Subscriptions', inst: 'Instalments', health: 'Health', personal: 'Clothing & personal care', edu: 'Education', fun: 'Outings & fun', gifts: 'Gifts & help',
+    fees: 'Bank fees', charity: 'Charity', misc: 'Miscellaneous' };
+  const SUB_EN = { 'بنزين': 'Fuel', 'صيانة وغيار': 'Maintenance & parts', 'ترخيص وتأمين': 'Licence & insurance', 'كارتة وركنة': 'Tolls & parking', 'غسيل ومخالفات': 'Washing & fines', 'أخرى': 'Other' };
+  const ACC_EN = { 'الحساب البنكي الأول': 'Bank account 1', 'الحساب البنكي التاني': 'Bank account 2', 'الحساب البنكي التالت': 'Bank account 3', 'الحساب البنكي الرابع': 'Bank account 4',
+    'الكارت الائتماني': 'Credit card', 'محفظة الكاش': 'Cash wallet' };
+  // default names are translated; names the user typed stay as they are
+  function catName(c) {
+    if (LANG === 'en') { const d = C.CATEGORIES.find(x => x.id === c.id); if (d && d.name === c.name && CAT_EN[c.id]) return CAT_EN[c.id]; }
+    return c.name;
+  }
+  function subName(s) { return LANG === 'en' && SUB_EN[s] ? SUB_EN[s] : s; }
+  function accLabel(a) { return LANG === 'en' && ACC_EN[a.name] ? ACC_EN[a.name] : a.name; }
 
   // ---------- basics ----------
   function today() { return C.dateKey(new Date()); }
@@ -23,7 +55,7 @@
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
-    catch (e) { toast('مقدرتش أحفظ البيانات. اعمل نسخة احتياطية حالًا.'); }
+    catch (e) { toast(L('مقدرتش أحفظ البيانات. اعمل نسخة احتياطية حالًا.', 'Could not save the data. Make a backup now.')); }
   }
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -34,25 +66,91 @@
     return n.toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: 2 });
   }
   function money(n, cls, sign) { return '<bdi dir="ltr" class="n' + (cls ? ' ' + cls : '') + '">' + (sign || '') + fmt(n) + '</bdi>'; }
-  function cur(n, cls) { return money(n, cls) + ' <span class="small muted">ج</span>'; }
+  function cur(n, cls) { return money(n, cls) + ' <span class="small muted">' + cu() + '</span>'; }
   function acc(id) { return C.account(S, id); }
-  function accName(id) { const a = acc(id); return a ? a.name : ''; }
+  function accName(id) { const a = acc(id); return a ? accLabel(a) : ''; }
   function cat(id) { return C.catById(S, id); }
   function dayLabel(d) {
     const [y, m, dd] = d.slice(0, 10).split('-').map(Number);
     const t = today();
-    if (d.slice(0, 10) === t) return 'النهارده';
+    if (d.slice(0, 10) === t) return L('النهارده', 'Today');
     const yest = C.dateKey(new Date(Date.now() - 86400000));
-    if (d.slice(0, 10) === yest) return 'امبارح';
-    return dd + ' ' + C.MONTHS[m - 1] + (y !== new Date().getFullYear() ? ' ' + y : '');
+    if (d.slice(0, 10) === yest) return L('امبارح', 'Yesterday');
+    return dd + ' ' + C.monthName(m) + (y !== new Date().getFullYear() ? ' ' + y : '');
   }
-  function dateLabel(d) { if (!d) return ''; const [y, m, dd] = d.slice(0, 10).split('-').map(Number); return dd + ' ' + C.MONTHS[m - 1] + ' ' + y; }
+  function dateLabel(d) { if (!d) return ''; const [y, m, dd] = d.slice(0, 10).split('-').map(Number); return dd + ' ' + C.monthName(m) + ' ' + y; }
   function catUsage() {
     const n = {};
     for (const t of S.txs) if (t.cat) n[t.cat] = (n[t.cat] || 0) + 1;
     return S.categories.slice().sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0));
   }
   function bankAccounts() { return S.accounts.filter(a => a.type === 'bank'); }
+  function cardAcc() { return S.accounts.find(a => a.type === 'card'); }
+
+  // ---------- icons, colours, theme ----------
+  function ic(name, cls) { return '<svg class="i' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || '') + '</svg>'; }
+  function tint(hex, a) { const n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
+  const CAT_COL = { food: '#f97316', cafe: '#b45309', grocery: '#16a34a', car: '#2563eb', transport: '#0891b2', bills: '#ca8a04', housing: '#7c3aed', subs: '#db2777', inst: '#475569',
+    health: '#dc2626', personal: '#c026d3', edu: '#0d9488', fun: '#9333ea', gifts: '#e11d48', fees: '#64748b', charity: '#059669', misc: '#78716c' };
+  const CAT_EXTRA = ['#0ea5e9', '#84cc16', '#f43f5e', '#14b8a6', '#a855f7', '#f59e0b'];
+  function catColor(id) {
+    if (CAT_COL[id]) return CAT_COL[id];
+    let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return CAT_EXTRA[h % CAT_EXTRA.length];
+  }
+  function isDark() {
+    const t = S.settings.theme;
+    return t === 'dark' || (t !== 'light' && !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches));
+  }
+  // category icon in a soft coloured circle; custom categories keep their emoji
+  function catIc(c, cls) {
+    const col = catColor(c.id);
+    return '<div class="' + (cls || 'ic') + '" style="--c:' + col + ';--tint:' + tint(col, isDark() ? 0.22 : 0.14) + '">' + (ICONS[c.id] ? ic(c.id) : esc(c.icon || '•')) + '</div>';
+  }
+  const BANK_COL = { CIB: '#1d4ed8', NBE: '#15803d', BM: '#b91c1c' };
+  function acctBadge(a) {
+    if (a.bank && BANK_COL[a.bank]) return '<div class="bank" style="--bc:' + BANK_COL[a.bank] + '">' + a.bank + '</div>';
+    return '<div class="bank" style="--bc:#64748b">' + ic(a.type === 'cash' ? 'cash' : a.type === 'card' ? 'card' : 'bank') + '</div>';
+  }
+  // palette per main colour: [bg, card, text, muted, line, accent, accent2, gradient, hero text, shadow colour]
+  const ACCENTS = {
+    violet: { name: ['بنفسجي', 'Violet'], sw: '#6a4df5',
+      l: ['#f4f2fb', '#ffffff', '#1c1633', '#76708f', '#e9e6f5', '#6a4df5', '#e9e5ff', 'linear-gradient(135deg,#e4deff 0%,#cdd9ff 60%,#efd9ff 100%)', '#2b1f72', '80,60,200'],
+      d: ['#0f0c1d', '#1a1630', '#ece9fb', '#9b95bb', '#2a2547', '#7a60ff', '#2a2457', 'linear-gradient(135deg,#3b2a8f 0%,#252a73 100%)', '#efeaff', '0,0,0'] },
+    teal: { name: ['تركوازي', 'Teal'], sw: '#0f8a7e',
+      l: ['#f1f6f6', '#ffffff', '#12262b', '#6a7d83', '#e4ecec', '#0f8a7e', '#dff3f0', 'linear-gradient(135deg,#d5f5ee 0%,#b6e8e0 55%,#c9f0e6 100%)', '#0b4a44', '15,100,92'],
+      d: ['#0b1415', '#142226', '#e6f1f1', '#8fa6aa', '#223437', '#1fa79a', '#17403d', 'linear-gradient(135deg,#124a47 0%,#0f3a45 100%)', '#d8fbf5', '0,0,0'] },
+    orange: { name: ['برتقالي', 'Orange'], sw: '#e8590c',
+      l: ['#fbf5f0', '#ffffff', '#2a1a12', '#8a7366', '#f1e5db', '#e8590c', '#ffe7d6', 'linear-gradient(135deg,#ffe3cc 0%,#ffd0b8 55%,#ffe9c9 100%)', '#7a2f06', '200,90,20'],
+      d: ['#17100c', '#241a14', '#f6ebe3', '#b09a8c', '#38291f', '#e8722a', '#4a2a16', 'linear-gradient(135deg,#7a3412 0%,#5c2412 100%)', '#ffe9db', '0,0,0'] },
+    rose: { name: ['وردي', 'Rose'], sw: '#db2777',
+      l: ['#fbf2f6', '#ffffff', '#2a1420', '#84687a', '#f3e1ea', '#d6246f', '#fde4ef', 'linear-gradient(135deg,#ffe0ec 0%,#ffd1e3 55%,#ffe4d6 100%)', '#7a1445', '200,40,110'],
+      d: ['#170c11', '#25141d', '#f8eaf1', '#b895a8', '#3a2230', '#e0558a', '#4a1d36', 'linear-gradient(135deg,#7a1f4b 0%,#5a1a3e 100%)', '#ffe6f0', '0,0,0'] },
+    blue: { name: ['أزرق', 'Blue'], sw: '#2563eb',
+      l: ['#f1f5fb', '#ffffff', '#0f1d33', '#64748b', '#e1e9f5', '#2563eb', '#dde9ff', 'linear-gradient(135deg,#d6e6ff 0%,#c3dcff 55%,#d9efff 100%)', '#0e2f6e', '37,99,235'],
+      d: ['#0a1019', '#121b2a', '#e8eefa', '#8fa2bd', '#1f2d44', '#3b82f6', '#1b3159', 'linear-gradient(135deg,#1d4ab0 0%,#183a7a 100%)', '#e6f0ff', '0,0,0'] }
+  };
+  function applyTheme() {
+    const dark = isDark();
+    const ac = ACCENTS[S.settings.accent] || ACCENTS.violet;
+    const p = dark ? ac.d : ac.l;
+    const r = document.documentElement;
+    r.dataset.theme = dark ? 'dark' : 'light';
+    const vars = ['--bg', '--card', '--text', '--muted', '--line', '--accent', '--accent2', '--grad', '--hero-text'];
+    vars.forEach((v, i) => r.style.setProperty(v, p[i]));
+    r.style.setProperty('--shadow', dark ? '0 6px 20px rgba(0,0,0,.4)' : '0 6px 20px rgba(' + p[9] + ',.13)');
+    r.style.setProperty('--acc-shadow', tint(p[5], 0.35));
+    const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', p[0]);
+  }
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = () => { if (S && S.settings.theme === 'auto') { applyTheme(); render(); } };
+    if (mq.addEventListener) mq.addEventListener('change', onChange); else if (mq.addListener) mq.addListener(onChange);
+  }
+  function renderTabs() {
+    const tabs = { home: ['home', L('الرئيسية', 'Home')], txs: ['list', L('الحركات', 'Activity')], report: ['chart', L('التقرير', 'Report')], card: ['card', L('الكارت', 'Card')], settings: ['sliders', L('الإعدادات', 'Settings')] };
+    $$('#tabs button').forEach(b => { const t = tabs[b.dataset.tab]; b.innerHTML = ic(t[0]) + '<span>' + esc(t[1]) + '</span>'; });
+  }
 
   // ---------- toast ----------
   function toast(msg, actionLabel, onAction, ms, ok) {
@@ -71,8 +169,8 @@
   function ask(msg, okLabel, cancelLabel) {
     return new Promise(resolve => {
       const wrap = $('#askWrap');
-      $('#askBox').innerHTML = '<p>' + esc(msg) + '</p><div class="btns"><button class="btn-main" id="askOk">' + esc(okLabel || 'تمام') +
-        '</button><button id="askNo">' + esc(cancelLabel || 'لا') + '</button></div>';
+      $('#askBox').innerHTML = '<p>' + esc(msg) + '</p><div class="btns"><button class="btn-main" id="askOk">' + esc(okLabel || L('تمام', 'OK')) +
+        '</button><button id="askNo">' + esc(cancelLabel || L('لا', 'No')) + '</button></div>';
       wrap.hidden = false;
       const done = v => { wrap.hidden = true; $('#askBox').innerHTML = ''; resolve(v); };
       $('#askOk').onclick = () => done(true);
@@ -80,12 +178,16 @@
     });
   }
   function inDays(n) {
+    if (LANG === 'en') return n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days';
     if (n === 0) return 'النهارده';
     if (n === 1) return 'بكرة';
     if (n === 2) return 'بعد يومين';
     return 'بعد ' + n + (n <= 10 ? ' أيام' : ' يوم');
   }
-  function daysAgo(n) { return n === 1 ? 'من يوم' : n === 2 ? 'من يومين' : 'من ' + n + (n <= 10 ? ' أيام' : ' يوم'); }
+  function daysAgo(n) {
+    if (LANG === 'en') return n + (n === 1 ? ' day ago' : ' days ago');
+    return n === 1 ? 'من يوم' : n === 2 ? 'من يومين' : 'من ' + n + (n <= 10 ? ' أيام' : ' يوم');
+  }
   function isStandalone() { return window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }
 
   // ---------- sheet ----------
@@ -149,23 +251,32 @@
   function reminders() {
     const out = [];
     const t = today();
-    if (!S.settings.setupDone) out.push({ cls: 'info', text: 'كمّل الإعداد: الأرصدة الافتتاحية وآخر أرقام الحسابات.', btn: 'الإعداد', action: 'openSetup' });
-    const card = C.cardInfo(S, 'card', t);
-    if (card && card.dueDate && card.daysToDue != null && !card.statementPaid) {
-      const need = card.statementTotal != null ? ' المطلوب ' + fmt(card.minDue || 0) + ' حد أدنى من ' + fmt(card.statementTotal) + '.' : '';
-      if (card.daysToDue >= 0 && card.daysToDue <= 5) out.push({ cls: card.daysToDue <= 1 ? 'red' : '', text: (card.daysToDue === 0 ? 'النهارده آخر يوم لسداد الكارت.' : 'سداد الكارت ' + inDays(card.daysToDue) + '، يوم ' + dateLabel(card.dueDate) + '.') + need, btn: 'سجّل سداد', action: 'payCard' });
-      else if (card.daysToDue < 0 && card.daysToDue > -10 && card.statementTotal != null) out.push({ cls: 'red', text: 'ميعاد سداد الكارت كان يوم ' + dateLabel(card.dueDate) + '. لو دفعت سجّل السداد.', btn: 'سجّل سداد', action: 'payCard' });
+    if (!S.settings.setupDone) out.push({ cls: 'info', text: L('كمّل الإعداد: الأرصدة الافتتاحية وآخر أرقام الحسابات.', 'Finish setup: opening balances and the last digits of your accounts.'), btn: L('الإعداد', 'Setup'), action: 'openSetup' });
+    const cyc = C.cardCycle(S, t);
+    if (cyc && cyc.needSetup) {
+      if (S.settings.setupDone) out.push({ cls: 'info', text: L('حدّد يوم قفل كشف الكارت ويوم السداد علشان التطبيق يحسب المستحق.', 'Set the card statement day and due day so the app can work out the amount due.'), btn: L('حدّد', 'Set'), action: 'editAccount', id: cyc.account.id });
+      const card = C.cardInfo(S, 'card', t);
+      if (card && card.dueDate && card.daysToDue != null && !card.statementPaid && card.daysToDue >= 0 && card.daysToDue <= 5)
+        out.push({ cls: card.daysToDue <= 1 ? 'red' : '', text: (card.daysToDue === 0 ? L('النهارده آخر يوم لسداد الكارت.', 'Today is the last day to pay the card.') : L('سداد الكارت ', 'Card payment due ') + inDays(card.daysToDue) + L('، يوم ', ', on ') + dateLabel(card.dueDate) + '.'), btn: L('دفعت', 'I paid'), action: 'payCard' });
+    } else if (cyc) {
+      if (cyc.closed && cyc.dueAmount > 0.005) {
+        const amt = L(' المبلغ ', ' Amount ') + fmt(cyc.dueAmount) + ' ' + cu() + '.';
+        if (cyc.overdue) out.push({ cls: 'red', text: L('ميعاد سداد الكارت كان يوم ', 'The card payment was due on ') + dateLabel(cyc.dueDate) + '.' + amt + L(' لو دفعت سجّل السداد.', ' If you paid, record it.'), btn: L('دفعت', 'I paid'), action: 'payCard' });
+        else if (cyc.daysToDue >= 0 && cyc.daysToDue <= 5)
+          out.push({ cls: cyc.daysToDue <= 1 ? 'red' : '', text: (cyc.daysToDue === 0 ? L('النهارده ميعاد سداد الكارت.', 'The card payment is due today.') : L('سداد الكارت ', 'Card payment due ') + inDays(cyc.daysToDue) + L('، يوم ', ', on ') + dateLabel(cyc.dueDate) + '.') + amt, btn: L('دفعت', 'I paid'), action: 'payCard' });
+      }
     }
     for (const f of C.fixedStatus(S, C.ymOf(t), t)) {
-      if (f.dueSoon) out.push({ cls: '', text: f.item.name + ' ميعاده يوم ' + dateLabel(f.dueDate) + '، حوالي ' + fmt(f.item.amount + (f.item.fee || 0)) + ' ج.', btn: 'سجّله', action: 'payFixed', id: f.item.id });
-      else if (f.overdue && f.item.day > 1) out.push({ cls: '', text: f.item.name + ' لسه متسجلش الشهر ده.', btn: 'سجّله', action: 'payFixed', id: f.item.id });
+      if (f.dueSoon) out.push({ cls: '', text: f.item.name + L(' ميعاده يوم ', ' is due on ') + dateLabel(f.dueDate) + L('، حوالي ', ', about ') + fmt(f.item.amount + (f.item.fee || 0)) + ' ' + cu() + '.', btn: L('سجّله', 'Record'), action: 'payFixed', id: f.item.id });
+      else if (f.overdue && f.item.day > 1) out.push({ cls: '', text: f.item.name + L(' لسه متسجلش الشهر ده.', ' is not recorded yet this month.'), btn: L('سجّله', 'Record'), action: 'payFixed', id: f.item.id });
     }
+    C.categoryAlerts(S, C.ymOf(t), t).slice(0, 2).forEach(a => out.push({ cls: '', text: catName(a.cat) + L(': صرفت ', ': you spent ') + fmt(a.current) + L('، والمعتاد حوالي ', ', usually about ') + fmt(a.usual) + '.', btn: L('شوف', 'View'), action: 'catTxs', id: a.id }));
     if (!isStandalone() && /iPhone|iPad|iPod/.test(navigator.userAgent) && !S.settings.homeTipDone)
-      out.unshift({ cls: 'red', text: 'ضيف التطبيق للشاشة الرئيسية الأول، وسجّل منه هو بس. البيانات اللي في سفاري مش بتنتقل للتطبيق.', btn: 'فهمت', action: 'homeTipDone' });
+      out.unshift({ cls: 'red', text: L('ضيف التطبيق للشاشة الرئيسية الأول، وسجّل منه هو بس. البيانات اللي في سفاري مش بتنتقل للتطبيق.', 'Add the app to your Home Screen first and record from it only. Data in Safari does not move to the app.'), btn: L('فهمت', 'Got it'), action: 'homeTipDone' });
     const lb = S.settings.lastBackup;
     const ref = lb || S.createdAt;
     const days = (Date.now() - new Date(ref).getTime()) / 86400000;
-    if (S.txs.length && days >= 7) out.push({ cls: '', text: lb ? 'آخر نسخة احتياطية ' + daysAgo(Math.floor(days)) + '.' : 'لسه معملتش نسخة احتياطية.', btn: 'اعمل نسخة', action: 'backup' });
+    if (S.txs.length && days >= 7) out.push({ cls: '', text: lb ? L('آخر نسخة احتياطية ', 'Last backup ') + daysAgo(Math.floor(days)) + '.' : L('لسه معملتش نسخة احتياطية.', 'No backup yet.'), btn: L('اعمل نسخة', 'Back up'), action: 'backup' });
     return out;
   }
   function bannersHTML() {
@@ -174,8 +285,8 @@
 
   // ---------- render ----------
   function render() {
-    $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === view));
-    const titles = { home: 'مصاريفي', txs: 'الحركات', report: 'تقرير الشهر', card: 'الكارت والأقساط', settings: 'الإعدادات' };
+    $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === view || (view === 'pay' && b.dataset.tab === 'home')));
+    const titles = { home: L('مصاريفي', 'Masarefy'), txs: L('الحركات', 'Activity'), report: L('تقرير الشهر', 'Monthly report'), card: L('الكارت والأقساط', 'Card & instalments'), settings: L('الإعدادات', 'Settings'), pay: L('مدفوعات الشهر', 'This month\'s payments') };
     $('#title').textContent = titles[view];
     const v = $('#view');
     if (view !== lastView) { v.classList.remove('fade'); void v.offsetWidth; v.classList.add('fade'); lastView = view; }
@@ -183,15 +294,23 @@
     else if (view === 'txs') v.innerHTML = txsHTML();
     else if (view === 'report') v.innerHTML = reportHTML();
     else if (view === 'card') v.innerHTML = cardHTML();
+    else if (view === 'pay') v.innerHTML = payHTML();
     else v.innerHTML = settingsHTML();
   }
 
   function monthNav() {
     const next = C.addMonths(month, 1);
     const canNext = next <= C.ymOf(today());
-    return '<div class="monthnav"><button class="btn-ghost" data-action="monthPrev">الشهر اللي فات</button><b>' + C.monthLabel(month) +
-      '</b><button class="btn-ghost" data-action="monthNext"' + (canNext ? '' : ' disabled style="opacity:.3"') + '>الشهر اللي بعده</button></div>';
+    return '<div class="monthnav"><button class="btn-ghost" data-action="monthPrev">' + L('الشهر اللي فات', 'Previous month') + '</button><b>' + C.monthLabel(month) +
+      '</b><button class="btn-ghost" data-action="monthNext"' + (canNext ? '' : ' disabled style="opacity:.3"') + '>' + L('الشهر اللي بعده', 'Next month') + '</button></div>';
   }
+  // a collapsible card; closed until the user opens it, and remembered while the app is open
+  function sec(id, summaryHTML, body) {
+    return '<details class="card sec" data-sec="' + id + '"' + (openSecs.has(id) ? ' open' : '') + '><summary>' + summaryHTML + '</summary>' + body + '</details>';
+  }
+
+  function glyph(name, col) { return '<div class="ic" style="--c:' + col + ';--tint:' + tint(col, isDark() ? 0.22 : 0.14) + '">' + ic(name) + '</div>'; }
+  function short(n) { n = Math.round(Number(n) || 0); return n >= 1000 ? (Math.round(n / 100) / 10) + 'k' : String(n); }
 
   // ----- home -----
   function homeHTML() {
@@ -199,32 +318,39 @@
     const rep = C.monthReport(S, ym, t);
     const bal = C.balances(S);
     const cash = bal.cash || 0;
-    const upcoming = C.round2(C.instalmentsDueInMonth(S, ym) - rep.instThisMonth);
+    const still = C.stillToPay(S, ym, t);
     let h = bannersHTML();
-    h += '<div class="card hero" data-action="heroReport"><div class="muted">صرفت من أول ' + C.MONTHS[+ym.slice(5) - 1] + ' لحد النهارده</div>' +
-      '<div class="hero-n">' + money(rep.total) + ' <span class="hero-c">ج</span></div>' +
-      (upcoming > 0 ? '<div class="muted small">وفي أقساط جاية الشهر ده ' + money(upcoming) + '، بتتحسب يوم خصمها</div>' : '') + '</div>';
-    h += '<button class="btn-add" data-action="openAdd">➕ سجّل مصروف</button>';
-    h += sec('home-money', '<h2>الكاش والحسابات</h2><span class="muted small">الكاش ' + money(cash) + '</span>',
-      '<div class="row"><div><div class="muted">الكاش الباقي معاك</div><div class="big" style="font-size:26px">' + cur(cash) + '</div></div>' +
-      '<div style="display:flex;flex-direction:column;gap:6px"><button data-action="withdraw">سحبت فلوس</button>' + (cash > 0 ? '<button class="btn-ghost" data-action="zeroCash">صفّر الباقي</button>' : '') + '</div></div>' +
+    h += '<div class="card hero" data-action="heroReport"><div class="muted">' + L('صرفت الشهر ده', 'Spent this month') + '</div>' +
+      '<div class="hero-n">' + money(rep.total) + ' <span class="hero-c">' + cu() + '</span></div>' +
+      '<button class="hero-pay" data-action="openPay">' + ic('calendar', 'sm') + ' ' + L('لسه هتدفع الشهر ده', 'Still to pay this month') + ' ' + money(still.total) + ' ' + cu() + '</button>' +
+      (still.total > 0 ? '<div class="muted small" style="margin-top:6px">' + L('ثابت ', 'Fixed ') + money(still.fixed) + (still.card > 0 ? ' · ' + L('الكارت ', 'Card ') + money(still.card) : '') + '</div>' : '') + '</div>';
+    h += '<button class="btn-add" data-action="openAdd">' + ic('plus') + ' ' + L('سجّل مصروف', 'Add expense') + '</button>';
+    const last = S.txs.filter(x => x.type !== 'adjust').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+    h += '<div class="card"><div class="row"><h2 style="margin:0">' + L('آخر الحركات', 'Latest activity') + '</h2><button class="btn-ghost" data-action="tab" data-tab="txs">' + L('كل الحركات', 'All') + '</button></div>' +
+      (last.length ? '<div class="list">' + last.map(txRow).join('') + '</div>' : '<div class="empty">' + L('لسه مفيش حركات.', 'No activity yet.') + '</div>') + '</div>';
+    h += sec('home-money', '<h2>' + L('الكاش والحسابات', 'Cash & accounts') + '</h2><span class="muted small">' + L('الكاش ', 'Cash ') + money(cash) + '</span>',
+      '<div class="row"><div><div class="muted">' + L('الكاش الباقي معاك', 'Cash you have left') + '</div><div class="big" style="font-size:26px">' + cur(cash) + '</div></div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px"><button data-action="withdraw">' + L('سحبت فلوس', 'I withdrew cash') + '</button>' + (cash > 0 ? '<button class="btn-ghost" data-action="zeroCash">' + L('صفّر الباقي', 'Zero the rest') + '</button>' : '') + '</div></div>' +
       '<div class="list" style="margin-top:8px">' + S.accounts.filter(a => a.type !== 'card').map(a =>
-      '<div class="item" data-action="showAccount" data-id="' + a.id + '"><div class="ic">' + (a.type === 'cash' ? '💵' : '🏦') + '</div><div class="tx"><b>' + esc(a.name) + '</b>' +
-      (a.digits.length ? '<span class="ltr">…' + esc(a.digits.join(' / ')) + '</span>' : '') + '</div><div class="am">' + cur(bal[a.id]) + '</div></div>').join('') + '</div>');
+        '<div class="item" data-action="showAccount" data-id="' + a.id + '">' + acctBadge(a) + '<div class="tx"><b>' + esc(accLabel(a)) + '</b>' +
+        (a.digits.length ? '<span class="ltr">…' + esc(a.digits.join(' / ')) + '</span>' : '') + '</div><div class="am">' + cur(bal[a.id]) + '</div></div>').join('') + '</div>');
     return h;
-  }
-  // a collapsible card; closed until the user opens it, and remembered while the app is open
-  function sec(id, summaryHTML, body) {
-    return '<details class="card sec" data-sec="' + id + '"' + (openSecs.has(id) ? ' open' : '') + '><summary>' + summaryHTML + '</summary>' + body + '</details>';
   }
   function openAdd() {
     pendingQuick = null;
     const qa = S.settings.quickAccount || 'cash';
-    openSheet('<h2>سجّل مصروف</h2><form id="quickForm" class="quick" autocomplete="off"><input id="quick" type="text" enterkeyhint="done" placeholder="قهوة 50 أو سحبت 500" aria-label="اكتب المصروف"><button class="btn-main" type="submit">سجّل</button></form>' +
-      '<div class="row small" style="margin-top:6px"><span class="muted">اكتب أو دوس على المايك في الكيبورد</span><select id="quickAcc" style="width:auto;padding:6px 30px 6px 10px;font-size:16px">' +
-      S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === qa ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select></div>' +
+    const qb = C.quickButtons(S, today(), 6);
+    const qbHTML = qb.length ? '<div class="qb-row">' + qb.map(b => {
+      const c = cat(b.cat), col = catColor(c.id);
+      return '<button type="button" class="qb" data-qb="' + esc(b.key) + '" style="--c:' + col + ';--tint:' + tint(col, isDark() ? 0.22 : 0.14) + '"><span class="cdot">' + (ICONS[c.id] ? ic(c.id, 'sm') : esc(c.icon)) + '</span><span>' +
+        esc(b.label || catName(c)) + ' <bdi class="n">' + fmt(b.amount) + '</bdi></span></button>';
+    }).join('') + '</div><div class="qb-hint">' + L('ضغطة تسجّل بتاريخ النهارده. ضغطة طويلة تغيّر المبلغ أو تخفي الزرار.', 'Tap to log it with today\'s date. Long press to change the amount or hide the button.') + '</div>' : '';
+    openSheet('<h2>' + L('سجّل مصروف', 'Add expense') + '</h2>' + qbHTML +
+      '<form id="quickForm" class="quick" autocomplete="off"><input id="quick" type="text" enterkeyhint="done" placeholder="' + L('قهوة 50 أو سحبت 500', 'coffee 50 or withdrew 500') + '" aria-label="' + L('اكتب المصروف', 'Type the expense') + '"><button class="btn-main" type="submit">' + L('سجّل', 'Add') + '</button></form>' +
+      '<div class="row small" style="margin-top:6px"><span class="muted">' + L('اكتب أو دوس على المايك في الكيبورد', 'Type, or use the keyboard microphone') + '</span><select id="quickAcc" style="width:auto;padding:6px 30px 6px 10px;font-size:16px">' +
+      S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === qa ? ' selected' : '') + '>' + esc(accLabel(a)) + '</option>').join('') + '</select></div>' +
       '<div id="quickArea"></div>' +
-      '<div class="add-opts"><button data-action="openPaste">📩 الصق رسالة البنك</button><button data-action="withdraw">💵 سحبت فلوس</button><button data-action="manual">✍️ إدخال يدوي</button></div>');
+      '<div class="add-opts"><button data-action="openPaste">' + ic('transfer') + ' ' + L('الصق رسالة البنك', 'Paste a bank message') + '</button><button data-action="withdraw">' + ic('cash') + ' ' + L('سحبت فلوس', 'I withdrew cash') + '</button><button data-action="manual">' + ic('pencil') + ' ' + L('إدخال يدوي', 'Manual entry') + '</button></div>');
   }
   // after a quick entry is saved from the add sheet, close it
   function closeQuickSheet() { if (sheetOpen() && $('#quickForm')) closeSheet(); }
@@ -233,33 +359,31 @@
     const p = pendingQuick;
     if (!p) return '';
     if (p.type === 'withdraw' || p.type === 'salary' || p.type === 'income') {
-      const q = p.type === 'withdraw' ? 'سحبت ' + fmt(p.amount) + ' من أنهي حساب؟' : (p.type === 'salary' ? 'المرتب ' + fmt(p.amount) + ' نزل في أنهي حساب؟' : 'الفلوس ' + fmt(p.amount) + ' دخلت أنهي حساب؟');
+      const q = p.type === 'withdraw' ? L('سحبت ' + fmt(p.amount) + ' من أنهي حساب؟', 'Withdrew ' + fmt(p.amount) + ' from which account?') :
+        (p.type === 'salary' ? L('المرتب ' + fmt(p.amount) + ' نزل في أنهي حساب؟', 'Salary ' + fmt(p.amount) + ' arrived in which account?') : L('الفلوس ' + fmt(p.amount) + ' دخلت أنهي حساب؟', fmt(p.amount) + ' arrived in which account?'));
       const list = p.type === 'withdraw' ? bankAccounts() : S.accounts.filter(a => a.type !== 'card');
-      return '<div class="warn">' + esc(q) + '<div class="chips">' + list.map(a => '<button class="chip" data-action="quickAcc" data-id="' + a.id + '">' + esc(a.name) + '</button>').join('') +
-        '</div><div class="btns"><button class="btn-ghost" data-action="quickCancel">إلغاء</button></div></div>';
+      return '<div class="warn">' + esc(q) + '<div class="chips">' + list.map(a => '<button class="chip" data-action="quickAcc" data-id="' + a.id + '">' + esc(accLabel(a)) + '</button>').join('') +
+        '</div><div class="btns"><button class="btn-ghost" data-action="quickCancel">' + L('إلغاء', 'Cancel') + '</button></div></div>';
     }
-    if (!(p.amount > 0)) return '<div class="warn">مش لاقي المبلغ. اكتب الكلمة والرقم، زي قهوة 50.</div>';
+    if (!(p.amount > 0)) return '<div class="warn">' + L('مش لاقي المبلغ. اكتب الكلمة والرقم، زي قهوة 50.', 'No amount found. Type the word and the number, like coffee 50.') + '</div>';
     const cats = catUsage();
     const shown = p.showAll ? cats : cats.slice(0, 8);
-    return '<div class="warn">' + esc(p.label || 'المصروف') + ' بـ ' + fmt(p.amount) + '، اختار البند:<div class="chips">' +
-      shown.map(c => '<button class="chip" data-action="quickCat" data-id="' + c.id + '">' + c.icon + ' ' + esc(c.name) + '</button>').join('') +
-      (p.showAll ? '' : '<button class="chip" data-action="quickMore">بنود تانية…</button>') + '</div>' +
-      (p.cat === 'car' ? '' : '') + '<div class="btns"><button class="btn-ghost" data-action="quickCancel">إلغاء</button></div></div>';
+    return '<div class="warn red">' + esc(p.label || L('المصروف', 'Expense')) + L(' بـ ', ' for ') + fmt(p.amount) + L('، اختار البند:', ', pick the category:') + '<div class="chips">' +
+      shown.map(c => catChipHTML(c, 'quickCat', false)).join('') +
+      (p.showAll ? '' : '<button class="chip" data-action="quickMore">' + L('بنود تانية…', 'More…') + '</button>') + '</div>' +
+      '<div class="btns"><button class="btn-ghost" data-action="quickCancel">' + L('إلغاء', 'Cancel') + '</button></div></div>';
   }
 
   // ----- transactions -----
   function txsHTML() {
-    const t = today();
-    let rows = S.txs.filter(x => C.ymOf(x.date) === month).map(x => ({ tx: x, date: x.date }));
-    const inst = C.instalmentEntries(S, month, t).map(e => ({ inst: e, date: e.date }));
-    rows = rows.concat(inst);
-    if (txAccountFilter !== 'all') rows = rows.filter(r => r.tx ? (r.tx.accountId === txAccountFilter || r.tx.toAccountId === txAccountFilter) : r.inst.accountId === txAccountFilter);
-    rows.sort((a, b) => b.date.localeCompare(a.date));
-    let h = monthNav();
-    h += '<select id="accFilter"><option value="all">كل الحسابات</option>' + S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === txAccountFilter ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select>';
-    if (!rows.length) return h + '<div class="card empty">مفيش حركات في الشهر ده.</div>';
-    let lastDay = '';
-    h += '<div class="card list">';
+    let h = '<div class="searchbox">' + ic('search') + '<input id="txSearch" type="search" enterkeyhint="search" autocomplete="off" placeholder="' + L('ابحث بالمتجر أو الملاحظة أو المبلغ', 'Search by merchant, note or amount') + '" value="' + esc(txQuery) + '"></div>';
+    h += '<div class="seg" style="margin:8px 0"><button data-action="txMode" data-id="list" class="' + (txMode === 'list' ? 'on' : '') + '">' + ic('list', 'sm') + ' ' + L('قايمة', 'List') + '</button>' +
+      '<button data-action="txMode" data-id="cal" class="' + (txMode === 'cal' ? 'on' : '') + '">' + ic('calendar', 'sm') + ' ' + L('تقويم', 'Calendar') + '</button></div>';
+    return h + '<div id="txBody">' + txBodyHTML() + '</div>';
+  }
+  function refreshTxBody() { const el = $('#txBody'); if (el) el.innerHTML = txBodyHTML(); }
+  function groupedRows(rows) {
+    let h = '<div class="card list">', lastDay = '';
     for (const r of rows) {
       const d = r.date.slice(0, 10);
       if (d !== lastDay) { h += '<div class="daylabel">' + dayLabel(r.date) + '</div>'; lastDay = d; }
@@ -267,25 +391,101 @@
     }
     return h + '</div>';
   }
+  function txBodyHTML() {
+    const t = today();
+    if (txQuery.trim()) {
+      const res = C.searchTxs(S, txQuery, 200, tx => LANG_EN_SEARCH(tx));
+      if (!res.length) return '<div class="card empty">' + L('مفيش نتايج للبحث ده.', 'No results.') + '</div>';
+      return '<div class="muted small" style="margin:6px 2px">' + L('نتايج البحث: ', 'Results: ') + res.length + '</div>' + groupedRows(res.map(x => ({ tx: x, date: x.date })));
+    }
+    if (txMode === 'cal') return calHTML();
+    let rows = S.txs.filter(x => C.ymOf(x.date) === month).map(x => ({ tx: x, date: x.date }));
+    rows = rows.concat(C.instalmentEntries(S, month, t).map(e => ({ inst: e, date: e.date })));
+    if (txAccountFilter !== 'all') rows = rows.filter(r => r.tx ? (r.tx.accountId === txAccountFilter || r.tx.toAccountId === txAccountFilter) : r.inst.accountId === txAccountFilter);
+    let sum = null;
+    if (txCatFilter) {
+      rows = rows.filter(r => r.tx ? ((r.tx.type === 'expense' || r.tx.type === 'refund') && r.tx.cat === txCatFilter) : txCatFilter === 'inst');
+      sum = C.round2(rows.reduce((s, r) => s + (r.tx ? (r.tx.type === 'refund' ? -r.tx.amount : r.tx.amount + (r.tx.fee || 0)) : r.inst.amount), 0));
+    }
+    rows.sort((a, b) => b.date.localeCompare(a.date));
+    let h = monthNav();
+    h += '<select id="accFilter"><option value="all">' + L('كل الحسابات', 'All accounts') + '</option>' + S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === txAccountFilter ? ' selected' : '') + '>' + esc(accLabel(a)) + '</option>').join('') + '</select>';
+    if (txCatFilter) h += '<div class="row" style="margin-top:8px"><span class="filterchip">' + esc(catName(cat(txCatFilter))) + ' <button class="btn-ghost" style="padding:0;min-height:0" data-action="clearCat" aria-label="' + L('شيل الفلتر', 'Clear filter') + '">' + ic('close', 'sm') + '</button></span><b>' + cur(sum) + '</b></div>';
+    if (!rows.length) return h + '<div class="card empty">' + L('مفيش حركات في الشهر ده.', 'No transactions this month.') + '</div>';
+    return h + groupedRows(rows);
+  }
   function txTitle(x) {
-    if (x.type === 'transfer') return x.toAccountId === 'cash' ? 'سحب كاش' : (acc(x.toAccountId) && acc(x.toAccountId).type === 'card' ? 'سداد الكارت' : 'تحويل بين حساباتي');
-    if (x.type === 'income') return x.incomeKind === 'salary' ? 'المرتب' : (x.merchant || 'فلوس واصلة');
-    if (x.type === 'adjust') return 'تصحيح رصيد';
-    return x.merchant || x.note || cat(x.cat).name;
+    if (x.type === 'transfer') return x.toAccountId === 'cash' ? L('سحب كاش', 'Cash withdrawal') : (acc(x.toAccountId) && acc(x.toAccountId).type === 'card' ? L('سداد الكارت', 'Card payment') : L('تحويل بين حساباتي', 'Transfer between my accounts'));
+    if (x.type === 'income') return x.incomeKind === 'salary' ? L('المرتب', 'Salary') : (x.merchant || L('فلوس واصلة', 'Money received'));
+    if (x.type === 'adjust') return L('تصحيح رصيد', 'Balance correction');
+    return x.merchant || x.note || catName(cat(x.cat));
   }
   function txRow(x) {
-    let icon = '💸', sign = '', cls = 'out', sub = accName(x.accountId);
-    if (x.type === 'expense') { icon = cat(x.cat).icon; sign = '−'; sub = cat(x.cat).name + (x.sub ? '، ' + x.sub : '') + ' · ' + accName(x.accountId); }
-    else if (x.type === 'refund') { icon = '↩️'; sign = '+'; cls = 'in'; sub = 'مرتجع · ' + cat(x.cat).name + ' · ' + accName(x.accountId); }
-    else if (x.type === 'income') { icon = '💰'; sign = '+'; cls = 'in'; }
-    else if (x.type === 'transfer') { icon = '🔄'; cls = 'tr'; sub = accName(x.accountId) + ' ← ' + accName(x.toAccountId); }
-    else if (x.type === 'adjust') { icon = '⚖️'; cls = 'tr'; sign = x.amount < 0 ? '−' : '+'; }
+    let icon, sign = '', cls = 'out', sub = accName(x.accountId);
+    if (x.type === 'expense') { icon = catIc(cat(x.cat)); sign = '−'; sub = catName(cat(x.cat)) + (x.sub ? SEP() + subName(x.sub) : '') + ' · ' + accName(x.accountId); }
+    else if (x.type === 'refund') { icon = glyph('refund', '#16a34a'); sign = '+'; cls = 'in'; sub = L('مرتجع · ', 'Refund · ') + catName(cat(x.cat)) + ' · ' + accName(x.accountId); }
+    else if (x.type === 'income') { icon = glyph('income', '#16a34a'); sign = '+'; cls = 'in'; }
+    else if (x.type === 'transfer') { icon = glyph('transfer', '#64748b'); cls = 'tr'; sub = accName(x.accountId) + (LANG === 'en' ? ' → ' : ' ← ') + accName(x.toAccountId); }
+    else { icon = glyph('sliders', '#64748b'); cls = 'tr'; sign = x.amount < 0 ? '−' : '+'; }
     const amt = x.type === 'adjust' ? Math.abs(x.amount) : x.amount + (x.type === 'expense' ? (x.fee || 0) : 0);
-    return '<div class="item" data-action="editTx" data-id="' + x.id + '"><div class="ic">' + icon + '</div><div class="tx"><b>' + esc(txTitle(x)) + (x.fixedId ? ' <span class="small muted">ثابت</span>' : '') + '</b><span>' + esc(sub) + ' · <bdi class="n">' + x.date.slice(11, 16) + '</bdi></span></div>' +
+    return '<div class="item" data-action="editTx" data-id="' + x.id + '">' + icon + '<div class="tx"><b>' + esc(txTitle(x)) + (x.fixedId ? ' <span class="small muted">' + L('ثابت', 'fixed') + '</span>' : '') + '</b><span>' + esc(sub) + ' · <bdi class="n">' + x.date.slice(11, 16) + '</bdi></span></div>' +
       '<div class="am ' + cls + '">' + money(amt, '', sign) + '</div></div>';
   }
   function instRow(e) {
-    return '<div class="item" data-action="tab" data-tab="card"><div class="ic">💳</div><div class="tx"><b><bdi>' + esc(e.merchant) + '</bdi></b><span>قسط ' + e.n + ' · ' + esc(accName(e.accountId)) + '</span></div><div class="am out">−' + money(e.amount) + '</div></div>';
+    return '<div class="item" data-action="tab" data-tab="card">' + catIc(cat('inst')) + '<div class="tx"><b><bdi>' + esc(e.merchant) + '</bdi></b><span>' + L('قسط ', 'Instalment ') + e.n + ' · ' + esc(accName(e.accountId)) + '</span></div><div class="am out">−' + money(e.amount) + '</div></div>';
+  }
+
+  // ----- calendar (inside the transactions screen) -----
+  function calHTML() {
+    const t = today();
+    const cal = C.calendarDays(S, month, t);
+    const wd = LANG === 'en' ? ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'] : ['سبت', 'أحد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة'];
+    const sel = calSel && C.ymOf(calSel) === month ? calSel : (C.ymOf(t) === month ? t : null);
+    let h = monthNav() + '<div class="card"><div class="cal">' + wd.map(w => '<div class="wd">' + w + '</div>').join('');
+    for (let i = 0; i < (cal.firstWeekday + 1) % 7; i++) h += '<button class="day empty-d" tabindex="-1" aria-hidden="true"></button>';
+    for (const d of cal.days) {
+      const kinds = Array.from(new Set(d.marks.map(m => m.kind)));
+      h += '<button class="day' + (d.date === t ? ' today' : '') + (d.date === sel ? ' sel' : '') + '" data-action="calDay" data-id="' + d.date + '"><span class="dn">' + d.day + '</span>' +
+        '<span class="sp">' + (d.spent > 0 ? short(d.spent) : '') + '</span><span class="mk">' + kinds.map(k => '<i class="mk-' + k + '"></i>').join('') + '</span></button>';
+    }
+    h += '</div><div class="legend"><span><i class="mk-inst"></i>' + L('أقساط', 'Instalments') + '</span><span><i class="mk-fixed"></i>' + L('ثابت', 'Fixed') + '</span><span><i class="mk-card"></i>' + L('سداد الكارت', 'Card due') + '</span><span><i class="mk-stmt"></i>' + L('قفل الكشف', 'Statement day') + '</span></div></div>';
+    if (sel) {
+      const day = cal.days.find(x => x.date === sel);
+      const txs = S.txs.filter(x => x.date.slice(0, 10) === sel).sort((a, b) => b.date.localeCompare(a.date));
+      const insts = C.instalmentEntries(S, month, t).filter(e => e.date.slice(0, 10) === sel);
+      const mkText = m => m.kind === 'fixed' ? m.name + ' · ' + fmt(m.amount) + (m.done ? ' ✓' : '') : m.kind === 'inst' ? L('أقساط ', 'Instalments ') + fmt(m.amount) + (m.count > 1 ? ' (' + m.count + ')' : '') :
+        m.kind === 'card' ? L('ميعاد سداد الكارت', 'Card payment due') + (m.amount != null ? ' · ' + fmt(m.amount) : '') : L('قفل كشف الكارت', 'Card statement closes');
+      h += '<div class="card"><div class="row"><h2 style="margin:0">' + dayLabel(sel + 'T00:00') + '</h2><b>' + cur(day ? day.spent : 0) + '</b></div>' +
+        (day && day.marks.length ? '<div class="small muted" style="margin-top:6px">' + day.marks.map(m => '<div>• ' + esc(mkText(m)) + '</div>').join('') + '</div>' : '') +
+        ((txs.length || insts.length) ? '<div class="list">' + txs.map(txRow).join('') + insts.map(instRow).join('') + '</div>' : '<div class="empty">' + L('مفيش حركات في اليوم ده.', 'No transactions on this day.') + '</div>') + '</div>';
+    }
+    return h;
+  }
+
+  // ----- monthly payments (one list) -----
+  function payHTML() {
+    const t = today(), ym = C.ymOf(t);
+    const still = C.stillToPay(S, ym, t);
+    const fx = C.fixedStatus(S, ym, t).slice().sort((a, b) => (a.item.day || 99) - (b.item.day || 99));
+    const cyc = still.cycle;
+    let h = '<button class="back" data-action="tab" data-tab="home">' + (LANG === 'en' ? '‹ ' : '› ') + L('الرئيسية', 'Home') + '</button>';
+    h += '<div class="card hero"><div class="muted">' + L('لسه هتدفع الشهر ده', 'Still to pay this month') + '</div><div class="hero-n">' + money(still.total) + ' <span class="hero-c">' + cu() + '</span></div>' +
+      '<div class="muted small">' + C.monthLabel(ym) + '</div></div>';
+    h += '<div class="card"><h2>' + L('المصاريف الثابتة', 'Fixed expenses') + '</h2><div class="list">' + (fx.length ? fx.map(s => {
+      const f = s.item, late = s.overdue && !s.done;
+      return '<div class="item">' + (s.done ? glyph('check', '#16a34a') : catIc(cat(f.cat))) + '<div class="tx"><b>' + esc(f.name) + '</b><span>' +
+        (s.done ? L('اتدفع ', 'Paid ') + fmt(s.paid) : (late ? L('متأخر · ', 'Late · ') : '') + (f.day ? L('يوم ', 'Day ') + f.day + ' · ' : '') + L('حوالي ', 'about ') + fmt(f.amount + (f.fee || 0))) + '</span></div>' +
+        (s.done ? '' : '<button class="pill" data-action="payFixed" data-id="' + f.id + '">' + L('سجّله', 'Record') + '</button>') +
+        '<button class="pill" data-action="editFixed" data-id="' + f.id + '">' + ic('pencil', 'sm') + ' ' + L('تعديل', 'Edit') + '</button></div>';
+    }).join('') : '<div class="empty">' + L('مفيش مصاريف ثابتة لسه.', 'No fixed expenses yet.') + '</div>') + '</div>' +
+      '<button class="btn-block" data-action="editFixed" data-id="">' + ic('plus', 'sm') + ' ' + L('مصروف ثابت جديد', 'New fixed expense') + '</button></div>';
+    const is = C.instSummary(S, t), due = C.instalmentsDueInMonth(S, ym);
+    h += '<div class="card"><h2>' + L('الأقساط والكارت', 'Instalments & card') + '</h2><div class="list">' +
+      '<div class="item" data-action="tab" data-tab="card">' + catIc(cat('inst')) + '<div class="tx"><b>' + L('أقساط الشهر', 'This month\'s instalments') + '</b><span>' + L('بتتحسب على الكارت يوم خصمها', 'Billed to the card on their day') + '</span></div><div class="am">' + cur(due) + '</div></div>' +
+      (cyc && !cyc.needSetup ? '<div class="item" data-action="tab" data-tab="card">' + glyph('card', '#ef4444') + '<div class="tx"><b>' + L('سداد الكارت', 'Card payment') + '</b><span>' +
+        (cyc.closed ? (cyc.paid ? L('اتدفع', 'Paid') : dateLabel(cyc.dueDate) + ' · ' + inDays(cyc.daysToDue)) : L('الكشف الجاي ', 'Next statement ') + dateLabel(cyc.dueDate)) + '</span></div><div class="am">' + cur(cyc.dueAmount) + '</div></div>' : '') + '</div>' +
+      (is.count ? '<div class="muted small" style="margin-top:6px">' + L('باقي ', 'Remaining ') + is.monthsLeft + L(' شهور على الأقساط', ' months of instalments') + '</div>' : '') + '</div>';
+    return h;
   }
 
   // ----- report -----
@@ -294,90 +494,159 @@
     const r = C.monthReport(S, month, t);
     const card = C.cardInfo(S, 'card', t);
     let h = monthNav();
-    h += '<div class="card"><h2>إجمالي المصروف</h2><div class="big">' + cur(r.total) + '</div>' +
-      '<div class="kv" style="margin-top:6px"><span>المرتب اللي نزل</span><b>' + cur(r.salary) + '</b>' + (r.otherIncome ? '<span>فلوس تانية واصلة</span><b>' + cur(r.otherIncome) + '</b>' : '') +
-      '<span>الشهر اللي فات</span><b>' + cur(r.prevTotal) + '</b></div></div>';
+    h += '<div class="card hero" style="padding:16px"><div class="muted">' + L('إجمالي المصروف', 'Total spent') + '</div><div class="hero-n">' + money(r.total) + ' <span class="hero-c">' + cu() + '</span></div></div>';
+    h += '<div class="card"><div class="kv"><span>' + L('المرتب اللي نزل', 'Salary received') + '</span><b>' + cur(r.salary) + '</b>' + (r.otherIncome ? '<span>' + L('فلوس تانية واصلة', 'Other money received') + '</span><b>' + cur(r.otherIncome) + '</b>' : '') +
+      '<span>' + L('الشهر اللي فات', 'Last month') + '</span><b>' + cur(r.prevTotal) + '</b></div></div>';
+    if (month === C.ymOf(t)) {
+      const al = C.categoryAlerts(S, month, t);
+      if (al.length) h += '<div class="card"><h2>' + ic('alert', 'sm') + ' ' + L('أعلى من المعتاد', 'Higher than usual') + '</h2><div class="list">' + al.map(a => '<div class="item" data-action="catTxs" data-id="' + a.id + '">' + catIc(a.cat) + '<div class="tx"><b>' + esc(catName(a.cat)) + '</b><span>' + L('المعتاد حوالي ', 'Usually about ') + fmt(a.usual) + '</span></div><div class="am out">' + cur(a.current) + '</div></div>').join('') + '</div></div>';
+    }
     const pos = r.byCat.filter(x => x.amount > 0);
     if (pos.length) {
       let acc0 = 0; const stops = [];
       const tot = pos.reduce((s, x) => s + x.amount, 0);
-      pos.forEach((x, i) => { const a = acc0 / tot * 100; acc0 += x.amount; const b = acc0 / tot * 100; stops.push(COLORS[i % COLORS.length] + ' ' + a.toFixed(2) + '% ' + b.toFixed(2) + '%'); });
-      h += '<div class="card"><h2>أكبر البنود</h2><div class="pie" style="background:conic-gradient(' + stops.join(',') + ')"></div><div class="list">' +
-        pos.map((x, i) => '<div class="item"><span class="dot" style="background:' + COLORS[i % COLORS.length] + '"></span><div class="tx"><b>' + x.cat.icon + ' ' + esc(x.cat.name) + '</b><span>' + x.pct + '%</span></div><div class="am">' + cur(x.amount) + '</div></div>').join('') + '</div></div>';
-    } else h += '<div class="card empty">مفيش مصاريف في الشهر ده.</div>';
+      pos.forEach(x => { const a = acc0 / tot * 100; acc0 += x.amount; const b = acc0 / tot * 100; stops.push(catColor(x.id) + ' ' + a.toFixed(2) + '% ' + b.toFixed(2) + '%'); });
+      h += '<div class="card"><h2>' + L('أكبر البنود', 'Biggest categories') + '</h2><div class="pie" style="background:conic-gradient(' + stops.join(',') + ')"></div><div class="list">' +
+        pos.map(x => '<div class="item" data-action="catTxs" data-id="' + x.id + '">' + catIc(x.cat) + '<div class="tx"><b>' + esc(catName(x.cat)) + '</b><span>' + x.pct + '%</span></div><div class="am">' + cur(x.amount) + '</div></div>').join('') + '</div></div>';
+    } else h += '<div class="card empty">' + L('مفيش مصاريف في الشهر ده.', 'No spending this month.') + '</div>';
+    h += trendHTML();
     const ft = r.total > 0 ? Math.round(r.fixedTotal / r.total * 100) : 0;
-    h += '<div class="card"><h2>الثابت والمتغير</h2><div class="row"><span>ثابت</span><b>' + cur(r.fixedTotal) + '</b></div><div class="bar"><i style="width:' + ft + '%"></i></div>' +
-      '<div class="row" style="margin-top:8px"><span>متغير</span><b>' + cur(r.variableTotal) + '</b></div><div class="bar amber"><i style="width:' + (r.total > 0 ? 100 - ft : 0) + '%"></i></div></div>';
+    h += '<div class="card"><h2>' + L('الثابت والمتغير', 'Fixed vs variable') + '</h2><div class="row"><span>' + L('ثابت', 'Fixed') + '</span><b>' + cur(r.fixedTotal) + '</b></div><div class="bar"><i style="width:' + ft + '%"></i></div>' +
+      '<div class="row" style="margin-top:8px"><span>' + L('متغير', 'Variable') + '</span><b>' + cur(r.variableTotal) + '</b></div><div class="bar amber"><i style="width:' + (r.total > 0 ? 100 - ft : 0) + '%"></i></div></div>';
     const cmp = r.byCat.filter(x => x.amount || x.prev);
-    h += '<div class="card"><h2>مقارنة بالشهر اللي فات</h2>' + (cmp.length ? '<table><tr><th>البند</th><th class="num">الشهر ده</th><th class="num">الفرق</th></tr>' + cmp.map(x => {
+    h += '<div class="card"><h2>' + L('مقارنة بالشهر اللي فات', 'Compared with last month') + '</h2>' + (cmp.length ? '<table><tr><th>' + L('البند', 'Category') + '</th><th class="num">' + L('الشهر ده', 'This month') + '</th><th class="num">' + L('الفرق', 'Change') + '</th></tr>' + cmp.map(x => {
       const d = Math.round((x.amount - x.prev) * 100) / 100;
-      return '<tr><td>' + esc(x.cat.name) + '</td><td class="num">' + money(x.amount) + '</td><td class="num ' + (d > 0 ? 'out' : d < 0 ? 'in' : '') + '">' + money(Math.abs(d), '', d > 0 ? '+' : d < 0 ? '−' : '') + '</td></tr>';
-    }).join('') + '</table>' : '<div class="empty">مفيش بيانات للمقارنة.</div>') + '</div>';
-    h += '<div class="card"><h2>أكبر المتاجر</h2>' + (r.topMerchants.length ? '<div class="list">' + r.topMerchants.map(m => '<div class="item"><div class="tx"><b><bdi>' + esc(m.name) + '</bdi></b></div><div class="am">' + cur(m.amount) + '</div></div>').join('') + '</div>' : '<div class="empty">لسه مفيش متاجر.</div>') + '</div>';
-    h += '<div class="card"><h2>الأقساط والكارت</h2><div class="kv"><span>أقساط اتحسبت الشهر ده</span><b>' + cur(r.instThisMonth) + '</b><span>أقساط الشهر كله</span><b>' + cur(r.instDueMonth) +
-      '</b><span>الأقساط الباقية بعد الشهر ده</span><b>' + cur(r.instRemaining) + '</b>' + (card ? '<span>مديونية الكارت دلوقتي</span><b>' + cur(card.debt) + '</b><span>ميعاد السداد الجاي</span><b>' + esc(card.dueDate ? dateLabel(card.dueDate) : 'مش محدد') + '</b>' : '') + '</div></div>';
-    h += '<div class="card"><h2>العربية</h2><div class="row"><span>إجمالي العربية</span><b>' + cur(r.carTotal) + '</b></div>' + (r.carBySub.length ? '<div class="list">' + r.carBySub.map(c => '<div class="item"><div class="tx"><b>' + esc(c.sub) + '</b></div><div class="am">' + cur(c.amount) + '</div></div>').join('') + '</div>' : '<div class="muted small">مفيش مصاريف عربية الشهر ده.</div>') + '</div>';
-    h += '<div class="card"><h2>كل حساب</h2><table><tr><th>الحساب</th><th class="num">دخل</th><th class="num">خرج</th><th class="num">الرصيد آخر الشهر</th></tr>' +
-      r.accounts.map(a => '<tr><td>' + esc(a.name) + '</td><td class="num in">' + money(a.in) + '</td><td class="num out">' + money(a.out) + '</td><td class="num">' + (a.type === 'card' ? 'مديونية ' + money(Math.max(0, -a.end)) : money(a.end)) + '</td></tr>').join('') + '</table></div>';
-    h += '<button class="btn-block" data-action="exportCSV">⬇️ تصدير الشهر لملف إكسل</button>';
+      return '<tr data-action="catTxs" data-id="' + x.id + '"><td>' + esc(catName(x.cat)) + '</td><td class="num">' + money(x.amount) + '</td><td class="num ' + (d > 0 ? 'out' : d < 0 ? 'in' : '') + '">' + money(Math.abs(d), '', d > 0 ? '+' : d < 0 ? '−' : '') + '</td></tr>';
+    }).join('') + '</table>' : '<div class="empty">' + L('مفيش بيانات للمقارنة.', 'Nothing to compare.') + '</div>') + '</div>';
+    h += '<div class="card"><h2>' + L('أكبر المتاجر', 'Top merchants') + '</h2>' + (r.topMerchants.length ? '<div class="list">' + r.topMerchants.map(m => '<div class="item"><div class="tx"><b><bdi>' + esc(m.name) + '</bdi></b></div><div class="am">' + cur(m.amount) + '</div></div>').join('') + '</div>' : '<div class="empty">' + L('لسه مفيش متاجر.', 'No merchants yet.') + '</div>') + '</div>';
+    h += '<div class="card"><h2>' + L('الأقساط والكارت', 'Instalments & card') + '</h2><div class="kv"><span>' + L('أقساط اتحسبت الشهر ده', 'Instalments counted this month') + '</span><b>' + cur(r.instThisMonth) + '</b><span>' + L('أقساط الشهر كله', 'All instalments this month') + '</span><b>' + cur(r.instDueMonth) +
+      '</b><span>' + L('الأقساط الباقية بعد الشهر ده', 'Instalments left after this month') + '</span><b>' + cur(r.instRemaining) + '</b>' + (card ? '<span>' + L('مديونية الكارت دلوقتي', 'Card debt now') + '</span><b>' + cur(card.debt) + '</b>' : '') + '</div></div>';
+    h += goalCardHTML();
+    h += '<div class="card"><h2>' + L('العربية', 'Car') + '</h2><div class="row"><span>' + L('إجمالي العربية', 'Car total') + '</span><b>' + cur(r.carTotal) + '</b></div>' + (r.carBySub.length ? '<div class="list">' + r.carBySub.map(c => '<div class="item"><div class="tx"><b>' + esc(subName(c.sub)) + '</b></div><div class="am">' + cur(c.amount) + '</div></div>').join('') + '</div>' : '<div class="muted small">' + L('مفيش مصاريف عربية الشهر ده.', 'No car spending this month.') + '</div>') + '</div>';
+    h += '<div class="card"><h2>' + L('كل حساب', 'Each account') + '</h2><table><tr><th>' + L('الحساب', 'Account') + '</th><th class="num">' + L('دخل', 'In') + '</th><th class="num">' + L('خرج', 'Out') + '</th><th class="num">' + L('الرصيد آخر الشهر', 'End balance') + '</th></tr>' +
+      r.accounts.map(a => '<tr><td>' + esc(LANG === 'en' && ACC_EN[a.name] ? ACC_EN[a.name] : a.name) + '</td><td class="num in">' + money(a.in) + '</td><td class="num out">' + money(a.out) + '</td><td class="num">' + (a.type === 'card' ? L('مديونية ', 'debt ') + money(Math.max(0, -a.end)) : money(a.end)) + '</td></tr>').join('') + '</table></div>';
+    h += '<button class="btn-block" data-action="exportCSV">' + L('⬇️ تصدير الشهر لملف إكسل', '⬇️ Export the month to a spreadsheet') + '</button>';
     return h;
+  }
+  function trendHTML() {
+    const tr = C.categoryTrend(S, month, 6, today());
+    if (!tr.cats.length) return '';
+    const top = tr.cats.slice(0, 6);
+    if (trendCat !== 'all' && !tr.cats.some(c => c.id === trendCat)) trendCat = 'all';
+    const sel = trendCat === 'all' ? null : tr.cats.find(c => c.id === trendCat);
+    const max = Math.max(1, ...(sel ? sel.values : tr.totals));
+    const bars = tr.months.map((ym, i) => {
+      const val = sel ? sel.values[i] : tr.totals[i];
+      let segs = '';
+      if (sel) segs = '<i style="height:' + Math.round(val / max * 100) + 'px;background:' + catColor(sel.id) + '"></i>';
+      else segs = tr.cats.filter(c => c.values[i] > 0).map(c => '<i style="height:' + Math.max(1, Math.round(c.values[i] / max * 100)) + 'px;background:' + catColor(c.id) + '"></i>').join('');
+      const m = C.monthName(+ym.slice(5)); const lbl = LANG === 'en' ? m.slice(0, 3) : m;
+      return '<div class="tb"><div class="tv">' + (val > 0 ? short(val) : '') + '</div><div class="stack">' + segs + '</div><div class="tl">' + esc(lbl) + '</div></div>';
+    }).join('');
+    return '<div class="card"><h2>' + L('آخر 6 شهور', 'Last 6 months') + '</h2><div class="chiprow"><button class="chip' + (trendCat === 'all' ? ' on' : '') + '" data-action="trendCat" data-id="all">' + L('الكل', 'All') + '</button>' +
+      top.map(c => '<button class="chip' + (trendCat === c.id ? ' on' : '') + '" data-action="trendCat" data-id="' + esc(c.id) + '">' + esc(catName(c.cat)) + '</button>').join('') + '</div><div class="tbars">' + bars + '</div></div>';
+  }
+  function goalCardHTML() {
+    const g = C.goalProgress(S, today());
+    if (!g) return '';
+    let h = '<div class="card"><h2>' + ic('flag', 'sm') + ' ' + L('هدف الادخار', 'Savings goal') + '</h2><div class="row"><b>' + cur(g.saved) + '</b><span class="muted">' + L('من ', 'of ') + cur(g.goal.amount) + '</span></div><div class="prog"><i style="width:' + g.pct + '%"></i></div>' +
+      '<div class="muted small">' + (g.reached ? L('وصلت للهدف 🎉', 'Goal reached 🎉') : g.pct + '% · ' + L('باقي ', 'Remaining ') + fmt(g.remaining) + ' ' + cu()) + '</div>';
+    if (!g.reached && g.goal.date) h += '<div class="muted small">' + (g.daysLeft > 0 ? L('لحد ', 'By ') + dateLabel(g.goal.date) + L('، محتاج تحوّش حوالي ', ', you need about ') + fmt(g.perMonth) + ' ' + cu() + L(' في الشهر', ' a month') : L('الميعاد عدّى (', 'The date has passed (') + dateLabel(g.goal.date) + ')') + '</div>';
+    if (!g.accounts.length) h += '<div class="muted small">' + L('اختار الحسابات اللي بتحسب في الهدف من الإعدادات.', 'Choose the accounts that count in Settings.') + '</div>';
+    return h + '</div>';
   }
 
   // ----- card & instalments -----
   function cardHTML() {
     const t = today();
     const c = C.cardInfo(S, 'card', t);
-    if (!c) return '<div class="card empty">مفيش كارت.</div>';
+    if (!c) return '<div class="card empty">' + L('مفيش كارت.', 'No card.') + '</div>';
+    const cyc = C.cardCycle(S, t);
     const pct = c.limit ? Math.min(100, Math.round(c.debt / c.limit * 100)) : 0;
-    let h = '<div class="card"><h2>' + esc(c.account.name) + '</h2><div class="grid2"><div class="stat"><span class="muted">المديونية</span><b>' + cur(c.debt) + '</b></div>' +
-      '<div class="stat"><span class="muted">المتاح</span><b>' + (c.limit ? cur(c.available) : '—') + '</b></div><div class="stat"><span class="muted">الحد الائتماني</span><b>' + (c.limit ? cur(c.limit) : 'مش محدد') + '</b></div>' +
-      '<div class="stat"><span class="muted">ميعاد السداد</span><b>' + esc(c.dueDate ? dateLabel(c.dueDate) : 'مش محدد') + '</b></div></div><div class="bar amber" style="margin-top:10px"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="kv" style="margin-top:10px">' + (c.statementTotal != null ? '<span>آخر كشف</span><b>' + cur(c.statementTotal) + '</b><span>الحد الأدنى</span><b>' + cur(c.minDue || 0) + '</b><span>دفعت من بعد الكشف</span><b>' + cur(c.paidSinceStatement) + '</b>' : '<span>آخر كشف</span><b class="small">' + esc(c.account.lastStatementNote || 'لما توصلك رسالة الكشف الصقها') + '</b>') + '</div>' +
-      '<div class="btns"><button class="btn-main" data-action="payCard">سجّل سداد الكارت</button><button data-action="newInst">شراء جديد بالتقسيط</button></div>' +
-      '<p class="muted small">الشراء بالكارت بيتحسب مصروف يوم الشراء، والكشف مش مصروف، والسداد تحويل بين حساباتك.</p></div>';
+    let h = '<div class="card"><div class="row" style="justify-content:flex-start;gap:10px">' + acctBadge(c.account) + '<h2 style="margin:0">' + esc(accLabel(c.account)) + '</h2></div>';
+    if (cyc && cyc.needSetup) {
+      h += '<div class="banner info" style="margin-top:10px"><span>' + L('حدّد يوم قفل كشف الكارت ويوم السداد علشان أحسب المستحق وأقسّم المشتريات على الكشوف.', 'Set the card statement day and due day so I can work out what is due and split purchases between statements.') + '</span><button data-action="editAccount" data-id="' + c.account.id + '">' + L('حدّد', 'Set') + '</button></div>';
+    } else {
+      const srcTag = cyc.source === 'sms' ? L('من رسالة الكشف', 'from the statement SMS') : cyc.estimated ? L('تقديري، الكشف لسه مقفلش', 'estimate, statement not closed yet') : L('محسوب من مشترياتك', 'worked out from your purchases');
+      h += '<div class="two" style="margin-top:10px"><div class="stat main"><span class="muted">' + L('المستحق في الكشف الجاي', 'Due on the next statement') + '</span><b>' + cur(cyc.dueAmount) + '</b>' +
+        '<div class="small">' + (cyc.paid ? L('اتدفع ✓', 'Paid ✓') : L('ميعاد السداد ', 'Due ') + dateLabel(cyc.dueDate) + (cyc.overdue ? L(' (عدّى)', ' (overdue)') : ' · ' + inDays(cyc.daysToDue))) + '</div><span class="tag">' + esc(srcTag) + '</span></div>' +
+        '<div class="stat"><span class="muted">' + L('مشتريات لسه مدخلتش كشف', 'Purchases not on a statement yet') + '</span><b>' + (cyc.closed ? cur(cyc.unbilled) : '—') + '</b>' +
+        '<div class="small muted">' + (cyc.closed ? L('بعد قفل ', 'since the ') + dateLabel(cyc.closeDate) : L('كلها داخلة في الكشف الجاي', 'all in the next statement')) + '</div></div></div>';
+      if (cyc.partial) h += '<div class="warn" style="margin-top:10px">' + L('الفترة دي فيها مشتريات من قبل ما تبدأ المتابعة، فالرقم ممكن يطلع أقل من الحقيقي. الصق رسالة الكشف علشان يبقى مظبوط.', 'This period includes purchases from before tracking began, so the number may be lower than the real one. Paste the statement SMS to make it exact.') + '</div>';
+      h += '<div class="btns"><button class="btn-main" data-action="payCard">' + ic('check', 'sm') + ' ' + L('دفعت الكارت', 'I paid the card') + '</button></div>';
+    }
+    const is = C.instSummary(S, t);
+    h += '<div class="row" style="margin-top:12px"><span>' + L('الأقساط', 'Instalments') + '</span><b>' + (is.count ? cur(is.monthly) + ' <span class="muted small">' + L('في الشهر · باقي ', 'a month · ') + is.monthsLeft + L(' شهور', ' months left') + '</span>' : L('مفيش أقساط', 'none')) + '</b></div>';
+    h += '<p class="muted small" style="margin-bottom:0">' + L('الشراء بالكارت بيتحسب مصروف مرة واحدة يوم الشراء. سداد الكارت تحويل بين حساباتك مش مصروف، والكشف نفسه مش مصروف. كل قسط بيتحسب في شهره بس.', 'A card purchase counts as an expense once, on the day you buy. Paying the card is a transfer between your accounts, not an expense, and the statement itself is not an expense. Each instalment counts only in its own month.') + '</p></div>';
+    h += '<div class="card"><h2>' + L('تفاصيل الكارت', 'Card details') + '</h2><div class="kv"><span class="muted">' + L('إجمالي المديونية', 'Total debt') + '</span><b class="small">' + cur(c.debt) + '</b>' +
+      '<span class="muted">' + L('الأقساط الباقية', 'Instalments left') + '</span><b class="small">' + cur(is.remaining) + '</b>' +
+      '<span class="muted">' + L('المتاح', 'Available') + '</span><b class="small">' + (c.limit ? cur(c.available) : '—') + '</b><span class="muted">' + L('الحد الائتماني', 'Credit limit') + '</span><b class="small">' + (c.limit ? cur(c.limit) : L('مش محدد', 'not set')) + '</b>' +
+      (c.statementTotal != null ? '<span class="muted">' + L('آخر كشف', 'Last statement') + '</span><b class="small">' + cur(c.statementTotal) + '</b><span class="muted">' + L('الحد الأدنى', 'Minimum due') + '</span><b class="small">' + cur(c.minDue || 0) + '</b>' : '') + '</div>' +
+      '<div class="bar amber" style="margin-top:10px"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="btns"><button data-action="newInst">' + L('شراء جديد بالتقسيط', 'New instalment purchase') + '</button></div>' +
+      (c.account.lastStatementNote && c.statementTotal == null ? '<p class="muted small">' + esc(c.account.lastStatementNote === '__paste__' ? L('لما توصلك رسالة الكشف الجديد الصقها', 'When the new statement SMS arrives, paste it') : c.account.lastStatementNote) + '</p>' : '') + '</div>';
     const plans = (S.instalments || []).map(p => ({ p, s: C.instalmentStatus(p, t) }));
     const active = plans.filter(x => x.s.left > 0), done = plans.filter(x => x.s.left === 0);
-    const monthly = active.reduce((s, x) => s + x.p.monthly, 0);
-    h += '<div class="card"><h2>الأقساط</h2><div class="row"><span>القسط الشهري حاليًا</span><b>' + cur(C.round2(monthly)) + '</b></div><div class="row"><span>الباقي كله</span><b>' + cur(C.round2(active.reduce((s, x) => s + x.s.remainingAmount, 0))) + '</b></div><div class="list" style="margin-top:6px">' +
-      active.map(x => instPlanRow(x.p, x.s)).join('') + '</div>' + (done.length ? '<details><summary class="muted">أقساط خلصت (' + done.length + ')</summary><div class="list">' + done.map(x => instPlanRow(x.p, x.s)).join('') + '</div></details>' : '') + '</div>';
+    h += '<details class="card sec" data-sec="plans"' + (openSecs.has('plans') ? ' open' : '') + '><summary><h2>' + L('كل الأقساط', 'All instalments') + ' (' + active.length + ')</h2></summary><div class="list">' +
+      active.map(x => instPlanRow(x.p, x.s)).join('') + '</div>' + (done.length ? '<details><summary class="muted">' + L('أقساط خلصت (', 'Finished (') + done.length + ')</summary><div class="list">' + done.map(x => instPlanRow(x.p, x.s)).join('') + '</div></details>' : '');
     const ym = C.ymOf(t);
     let rows = '';
     for (let i = 0; i < 6; i++) { const m = C.addMonths(ym, i); rows += '<tr><td>' + C.monthLabel(m) + '</td><td class="num">' + money(C.instalmentsDueInMonth(S, m)) + '</td></tr>'; }
-    h += '<div class="card"><h2>حِمل الأقساط الجاي</h2><table><tr><th>الشهر</th><th class="num">الأقساط</th></tr>' + rows + '</table></div>';
+    h += '<h3>' + L('حِمل الأقساط الجاي', 'Upcoming instalment load') + '</h3><table><tr><th>' + L('الشهر', 'Month') + '</th><th class="num">' + L('الأقساط', 'Instalments') + '</th></tr>' + rows + '</table></details>';
     return h;
   }
   function instPlanRow(p, s) {
     const pct = Math.round(s.paid / p.count * 100);
-    return '<div class="item" data-action="editInst" data-id="' + p.id + '"><div class="tx"><b><bdi>' + esc(p.merchant) + '</bdi></b><span>دفعت ' + s.paid + ' من ' + p.count + '، ' +
-      (s.left ? 'باقي ' + s.left + '، آخر قسط ' + C.monthLabel(s.lastYm) : 'خلص') + '</span><div class="bar"><i style="width:' + pct + '%"></i></div></div><div class="am">' + money(p.monthly) + '</div></div>';
+    return '<div class="item" data-action="editInst" data-id="' + p.id + '"><div class="tx"><b><bdi>' + esc(p.merchant) + '</bdi></b><span>' + L('دفعت ', 'Paid ') + s.paid + L(' من ', ' of ') + p.count + SEP() +
+      (s.left ? L('باقي ', 'left ') + s.left + L('، آخر قسط ', ', last ') + C.monthLabel(s.lastYm) : L('خلص', 'done')) + '</span><div class="bar"><i style="width:' + pct + '%"></i></div></div><div class="am">' + money(p.monthly) + '</div></div>';
+  }
+
+  function catChipHTML(c, action, on) {
+    const col = catColor(c.id);
+    return '<button type="button" class="chip' + (on ? ' on' : '') + '" data-action="' + action + '" data-id="' + esc(c.id) + '" style="--c:' + col + ';--tint:' + tint(col, isDark() ? 0.22 : 0.14) + '"><span class="cdot">' +
+      (ICONS[c.id] ? ic(c.id, 'sm') : esc(c.icon || '•')) + '</span>' + esc(catName(c)) + '</button>';
   }
 
   // ----- settings -----
   function settingsHTML() {
-    const edit = '<span class="pill">✏️ تعديل</span>';
-    let h = sec('accounts', '<h2>الحسابات</h2>', '<p class="muted small">اكتب آخر ٤ أرقام من كل حساب وكارت، علشان التطبيق يعرف الرسالة جاية من أنهي حساب.</p><div class="list">' +
-      S.accounts.map(a => '<div class="item" data-action="editAccount" data-id="' + a.id + '"><div class="ic">' + (a.type === 'cash' ? '💵' : a.type === 'card' ? '💳' : '🏦') + '</div><div class="tx"><b>' + esc(a.name) + '</b><span class="ltr">' +
-        esc([a.digits.join(', '), a.cardDigits.length ? 'كارت ' + a.cardDigits.join(', ') : ''].filter(Boolean).join(' · ') || '—') + '</span></div>' + edit + '</div>').join('') + '</div>' +
-      '<button class="btn-block" data-action="openSetup">الأرصدة الافتتاحية</button>');
-    h += sec('general', '<h2>عام</h2>', '<label class="f">اسمك الأول في التحويلات، بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه داخلي)</label><input id="setName" placeholder="مثال: كريم, KARIM" value="' + esc(S.settings.namePrefix) + '">' +
-      '<label class="f">الحساب الافتراضي للكتابة السريعة</label><select id="setQuick">' + S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === S.settings.quickAccount ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('') + '</select>' +
-      '<label class="f">بداية المتابعة (الأقساط بتتحسب من اليوم ده)</label><input id="setStart" type="date" value="' + esc(S.trackingStart) + '">' +
-      '<button class="btn-main btn-block" data-action="saveGeneral">حفظ</button>');
-    h += sec('fixed', '<h2>المصاريف الثابتة</h2>', '<p class="muted small">دوس على أي مصروف علشان تعدّل مبلغه أو يومه.</p><div class="list">' + S.fixed.map(f => '<div class="item" data-action="editFixed" data-id="' + f.id + '"><div class="ic">' + cat(f.cat).icon + '</div><div class="tx"><b>' + esc(f.name) + '</b><span>حوالي ' + fmt(f.amount) + (f.day ? '، يوم ' + f.day : '، من غير يوم تذكير') + '</span></div>' + edit + '</div>').join('') +
-      '</div><button class="btn-block" data-action="editFixed" data-id="">➕ مصروف ثابت جديد</button>');
-    h += sec('cats', '<h2>البنود</h2>', '<div class="list">' + S.categories.map(c => '<div class="item" data-action="editCat" data-id="' + c.id + '"><div class="ic">' + c.icon + '</div><div class="tx"><b>' + esc(c.name) + '</b><span>' + (c.type === 'fixed' ? 'ثابت' : 'متغير') + '</span></div>' + edit + '</div>').join('') +
-      '</div><button class="btn-block" data-action="editCat" data-id="">➕ بند جديد</button>');
+    const edit = '<span class="pill">' + ic('pencil', 'sm') + ' ' + L('تعديل', 'Edit') + '</span>';
+    const st = S.settings;
+    let h = sec('accounts', '<h2>' + L('الحسابات', 'Accounts') + '</h2>', '<p class="muted small">' + L('اكتب آخر ٤ أرقام من كل حساب وكارت، علشان التطبيق يعرف الرسالة جاية من أنهي حساب.', 'Enter the last 4 digits of each account and card so the app knows which account a message came from.') + '</p><div class="list">' +
+      S.accounts.map(a => '<div class="item" data-action="editAccount" data-id="' + a.id + '">' + acctBadge(a) + '<div class="tx"><b>' + esc(accLabel(a)) + '</b><span class="ltr">' +
+        esc([a.digits.join(', '), a.cardDigits.length ? L('كارت ', 'card ') + a.cardDigits.join(', ') : ''].filter(Boolean).join(' · ') || '—') + '</span></div>' + edit + '</div>').join('') + '</div>' +
+      '<button class="btn-block" data-action="openSetup">' + L('الأرصدة الافتتاحية', 'Opening balances') + '</button>');
+    h += sec('look', '<h2>' + L('المظهر واللغة', 'Appearance & language') + '</h2>', '<label class="f">' + L('الشكل', 'Mode') + '</label><div class="seg">' +
+      [['auto', L('تلقائي', 'Auto')], ['light', L('فاتح', 'Light')], ['dark', L('غامق', 'Dark')]].map(x => '<button data-action="setTheme" data-id="' + x[0] + '" class="' + (st.theme === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>' +
+      '<label class="f">' + L('اللون الرئيسي', 'Main colour') + '</label><div class="swatches">' + Object.keys(ACCENTS).map(k => '<button class="sw' + (st.accent === k ? ' on' : '') + '" style="--sw:' + ACCENTS[k].sw + '" data-action="setAccent" data-id="' + k + '" aria-label="' + ACCENTS[k].name[LANG === 'en' ? 1 : 0] + '"></button>').join('') + '</div>' +
+      '<label class="f">' + L('اللغة', 'Language') + '</label><div class="seg"><button data-action="setLang" data-id="ar" class="' + (LANG === 'ar' ? 'on' : '') + '">عربي</button><button data-action="setLang" data-id="en" class="' + (LANG === 'en' ? 'on' : '') + '">English</button></div>');
+    h += sec('general', '<h2>' + L('عام', 'General') + '</h2>', '<label class="f">' + L('اسمك الأول في التحويلات، بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه داخلي)', 'Your first name in transfers, in Arabic and English separated by a comma (a transfer to a name starting with it is suggested as internal)') + '</label><input id="setName" placeholder="' + L('مثال: أحمد, AHMED', 'e.g. Ahmed, أحمد') + '" value="' + esc(st.namePrefix) + '">' +
+      '<label class="f">' + L('الحساب الافتراضي للكتابة السريعة', 'Default account for quick entry') + '</label><select id="setQuick">' + S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === st.quickAccount ? ' selected' : '') + '>' + esc(accLabel(a)) + '</option>').join('') + '</select>' +
+      '<label class="f">' + L('بداية المتابعة (الأقساط بتتحسب من اليوم ده)', 'Tracking start (instalments count from this day)') + '</label><input id="setStart" type="date" value="' + esc(S.trackingStart) + '">' +
+      '<button class="btn-main btn-block" data-action="saveGeneral">' + L('حفظ', 'Save') + '</button>');
+    const g = st.goal || {};
+    h += sec('goal', '<h2>' + L('هدف الادخار', 'Savings goal') + '</h2>', '<p class="muted small">' + L('اختار الحسابات اللي بتتحسب في الهدف. التقدم بيتحسب من رصيدها بس، ومن غير مديونية الكارت.', 'Choose the accounts that count toward the goal. Progress uses only their balance, never the card debt.') + '</p>' +
+      '<label class="f">' + L('المبلغ المطلوب', 'Target amount') + '</label><input id="gAmount" inputmode="decimal" value="' + esc(g.amount || '') + '" placeholder="0">' +
+      '<label class="f">' + L('التاريخ المطلوب', 'Target date') + '</label><input id="gDate" type="date" value="' + esc(g.date || '') + '">' +
+      '<label class="f">' + L('الحسابات اللي بتتحسب', 'Accounts that count') + '</label>' + S.accounts.filter(a => a.type !== 'card').map(a => '<label class="check"><input type="checkbox" data-gacc="' + a.id + '"' + ((g.accounts || []).includes(a.id) ? ' checked' : '') + '><span>' + esc(accLabel(a)) + '</span></label>').join('') +
+      '<div class="btns"><button class="btn-main" data-action="saveGoal">' + L('حفظ', 'Save') + '</button>' + (st.goal ? '<button class="btn-red" data-action="clearGoal">' + L('مسح الهدف', 'Remove goal') + '</button>' : '') + '</div>');
+    h += sec('fixed', '<h2>' + L('المصاريف الثابتة', 'Fixed expenses') + '</h2>', '<p class="muted small">' + L('كل المصاريف الثابتة في قايمة واحدة هي مدفوعات الشهر، منها بتسجّل وبتعدّل.', 'All fixed expenses live in one list, this month\'s payments. Record and edit them there.') + '</p><button class="btn-main btn-block" data-action="openPay">' + ic('calendar', 'sm') + ' ' + L('افتح مدفوعات الشهر', 'Open this month\'s payments') + '</button>');
+    h += sec('cats', '<h2>' + L('البنود', 'Categories') + '</h2>', '<div class="list">' + S.categories.map(c => '<div class="item" data-action="editCat" data-id="' + c.id + '">' + catIc(c) + '<div class="tx"><b>' + esc(catName(c)) + '</b><span>' + (c.type === 'fixed' ? L('ثابت', 'Fixed') : L('متغير', 'Variable')) + '</span></div>' + edit + '</div>').join('') +
+      '</div><button class="btn-block" data-action="editCat" data-id="">' + ic('plus', 'sm') + ' ' + L('بند جديد', 'New category') + '</button>');
     const words = Object.keys(S.words);
-    h += '<details class="card sec" data-sec="memory"' + (openSecs.has('memory') ? ' open' : '') + '><summary><h2>اللي التطبيق اتعلمه</h2></summary><details><summary>الكلمات اللي اتعلمها التطبيق (' + words.length + ')</summary>' + (words.length ? '<div class="list">' + words.map(w => '<div class="item"><div class="tx"><b>' + esc(w) + '</b><span>' + esc(cat(S.words[w].cat).name + (S.words[w].sub ? '، ' + S.words[w].sub : '')) + '</span></div><button class="btn-ghost" data-action="delWord" data-id="' + esc(w) + '">مسح</button></div>').join('') + '</div>' : '<div class="muted small">لسه مفيش.</div>') + '</details>';
+    h += '<details class="card sec" data-sec="memory"' + (openSecs.has('memory') ? ' open' : '') + '><summary><h2>' + L('اللي التطبيق اتعلمه', 'What the app learned') + '</h2></summary><details><summary>' + L('الكلمات اللي اتعلمها التطبيق (', 'Words learned (') + words.length + ')</summary>' + (words.length ? '<div class="list">' + words.map(w => '<div class="item"><div class="tx"><b>' + esc(w) + '</b><span>' + esc(catName(cat(S.words[w].cat)) + (S.words[w].sub ? SEP() + subName(S.words[w].sub) : '')) + '</span></div><button class="btn-ghost" data-action="delWord" data-id="' + esc(w) + '">' + L('مسح', 'Delete') + '</button></div>').join('') + '</div>' : '<div class="muted small">' + L('لسه مفيش.', 'Nothing yet.') + '</div>') + '</details>';
     const ms = Object.keys(S.merchants);
-    h += '<details><summary>ذاكرة المتاجر (' + ms.length + ')</summary><div class="list">' + ms.map(m => '<div class="item"><div class="tx"><b class="ltr">' + esc(m) + '</b><span>' + esc(cat(S.merchants[m].cat).name + (S.merchants[m].sub ? '، ' + S.merchants[m].sub : '')) + '</span></div><button class="btn-ghost" data-action="delMerchant" data-id="' + esc(m) + '">مسح</button></div>').join('') + '</div></details></details>';
-    h += sec('backup', '<h2>النسخة الاحتياطية</h2>', '<p class="muted small">مسح بيانات سفاري ممكن يمسح التطبيق، فاعمل نسخة كل أسبوع واحفظها في الملفات. آخر نسخة: ' + esc(S.settings.lastBackup ? dateLabel(S.settings.lastBackup) : 'مفيش') + '</p>' +
-      '<div class="btns"><button class="btn-main" data-action="backup">اعمل نسخة</button><button data-action="restore">رجّع نسخة</button></div><input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
-      '<button class="btn-block" data-action="importSetup">📥 فتح ملف بياناتك (الأقساط والثابت)</button><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
-      '<button class="btn-block" data-action="exportCSV">⬇️ تصدير الشهر الحالي لإكسل</button>');
-    h += sec('lock', '<h2>القفل</h2>', '<p class="muted small">' + (S.settings.pinHash ? 'القفل شغال.' : 'القفل مش شغال.') + ' القفل بيمنع حد يفتح التطبيق من موبايلك، بس البيانات نفسها مش متشفرة.</p><div class="btns"><button data-action="setPin">' + (S.settings.pinHash ? 'غيّر الرقم السري' : 'شغّل القفل') + '</button>' + (S.settings.pinHash ? '<button class="btn-red" data-action="removePin">شيل القفل</button>' : '') + '</div>');
-    h += sec('danger', '<h2>مسح البيانات</h2>', '<button class="btn-red btn-block" data-action="resetAll">مسح كل البيانات</button>');
-    h += '<p class="muted small" style="text-align:center">مصاريفي · رقم الإصدار <bdi dir="ltr">' + esc(C.APP_VERSION) + '</bdi> · كل البيانات على موبايلك بس</p>';
+    h += '<details><summary>' + L('ذاكرة المتاجر (', 'Merchant memory (') + ms.length + ')</summary><div class="list">' + ms.map(m => '<div class="item"><div class="tx"><b class="ltr">' + esc(m) + '</b><span>' + esc(catName(cat(S.merchants[m].cat)) + (S.merchants[m].sub ? SEP() + subName(S.merchants[m].sub) : '')) + '</span></div><button class="btn-ghost" data-action="delMerchant" data-id="' + esc(m) + '">' + L('مسح', 'Delete') + '</button></div>').join('') + '</div></details>';
+    h += '<details><summary>' + L('الأزرار السريعة المخفية (', 'Hidden quick buttons (') + (st.hiddenQuick || []).length + ')</summary>' + ((st.hiddenQuick || []).length ? '<button class="btn-block" data-action="unhideQuick">' + L('رجّعها كلها', 'Show them all again') + '</button>' : '<div class="muted small">' + L('مفيش.', 'None.') + '</div>') + '</details></details>';
+    h += sec('backup', '<h2>' + L('النسخة الاحتياطية', 'Backup') + '</h2>', '<p class="muted small">' + L('مسح بيانات سفاري ممكن يمسح التطبيق، فاعمل نسخة كل أسبوع واحفظها في الملفات. آخر نسخة: ', 'Clearing Safari data can erase the app, so back up every week and save it in Files. Last backup: ') + esc(st.lastBackup ? dateLabel(st.lastBackup) : L('مفيش', 'none')) + '</p>' +
+      '<div class="btns"><button class="btn-main" data-action="backup">' + L('اعمل نسخة', 'Back up') + '</button><button data-action="restore">' + L('رجّع نسخة', 'Restore') + '</button></div><input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
+      '<button class="btn-block" data-action="importSetup">' + L('📥 فتح ملف بياناتك (الأقساط والثابت)', '📥 Open your data file (instalments and fixed)') + '</button><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
+      '<button class="btn-block" data-action="exportCSV">' + L('⬇️ تصدير الشهر الحالي لإكسل', '⬇️ Export this month to a spreadsheet') + '</button>');
+    const fidOk = !!(window.PublicKeyCredential && navigator.credentials);
+    h += sec('lock', '<h2>' + L('القفل', 'Lock') + '</h2>', '<p class="muted small">' + (st.pinHash ? L('القفل شغال.', 'The lock is on.') : L('القفل مش شغال.', 'The lock is off.')) + L(' القفل بيمنع حد يفتح التطبيق من موبايلك، بس البيانات نفسها مش متشفرة.', ' It stops others opening the app on your phone, but the data itself is not encrypted.') + '</p><div class="btns"><button data-action="setPin">' + (st.pinHash ? L('غيّر الرقم السري', 'Change PIN') : L('شغّل القفل', 'Turn on the lock')) + '</button>' + (st.pinHash ? '<button class="btn-red" data-action="removePin">' + L('شيل القفل', 'Remove the lock') + '</button>' : '') + '</div>' +
+      (st.pinHash ? '<hr><div class="row"><span>' + ic('faceid', 'sm') + ' Face ID</span><b>' + (st.faceId ? L('شغّال', 'On') : L('مش شغّال', 'Off')) + '</b></div><p class="muted small">' + L('Face ID بيفتح التطبيق بدل الرقم، والرقم السري بيفضل شغال دايماً كاحتياطي.', 'Face ID opens the app instead of the PIN. The PIN always keeps working as a backup.') + '</p>' +
+        (st.faceId ? '<button class="btn-red btn-block" data-action="removeFace">' + L('شيل Face ID', 'Remove Face ID') + '</button>' : (fidOk ? '<button class="btn-block" data-action="addFace">' + L('شغّل Face ID', 'Turn on Face ID') + '</button>' : '<p class="muted small">' + L('المتصفح ده مبيدعمش Face ID.', 'This browser does not support Face ID.') + '</p>')) : '<p class="muted small">' + L('شغّل القفل بالرقم السري الأول علشان تقدر تضيف Face ID.', 'Turn on the PIN lock first to add Face ID.') + '</p>'));
+    h += sec('danger', '<h2>' + L('مسح البيانات', 'Erase data') + '</h2>', '<button class="btn-red btn-block" data-action="resetAll">' + L('مسح كل البيانات', 'Erase all data') + '</button>');
+    h += '<p class="muted small" style="text-align:center">' + L('مصاريفي · رقم الإصدار ', 'Masarefy · version ') + '<bdi dir="ltr">' + esc(C.APP_VERSION) + '</bdi>' + L(' · كل البيانات على موبايلك بس', ' · all data stays on your phone') + '</p>';
     return h;
   }
 
@@ -433,40 +702,58 @@
     const wordsBefore = JSON.stringify(S.words);
     if (p.label && p.learn) Object.assign(S.words, C.learnWords(p.label, p.cat, tx.sub));
     save(); pendingQuick = null;
-    const msg = (tx.type === 'refund' ? 'مرتجع ' : '') + (p.label || cat(p.cat).name) + ' ' + fmt(p.amount) + ' على ' + cat(p.cat).name + (tx.sub ? '، ' + tx.sub : '') + ' من ' + accName(tx.accountId);
+    const msg = (tx.type === 'refund' ? L('مرتجع ', 'Refund ') : '') + (p.label || catName(cat(p.cat))) + ' ' + fmt(p.amount) + L(' على ', ' on ') + catName(cat(p.cat)) + (tx.sub ? SEP() + subName(tx.sub) : '') + L(' من ', ' from ') + accName(tx.accountId);
     closeQuickSheet(); render();
-    done(msg, 'تراجع', () => { removeTx(tx.id); S.words = JSON.parse(wordsBefore); save(); render(); });
+    done(msg, L('تراجع', 'Undo'), () => { removeTx(tx.id); S.words = JSON.parse(wordsBefore); save(); render(); });
   }
   function saveQuickIncome(p, accId) {
     const tx = addTx({ type: 'income', incomeKind: p.type === 'salary' ? 'salary' : 'other', amount: p.amount, accountId: accId, merchant: p.type === 'salary' ? '' : (p.label || ''), note: p.label || '', date: nowKey(), source: 'quick' });
     save(); pendingQuick = null; closeQuickSheet(); render();
-    done((p.type === 'salary' ? 'المرتب ' : 'فلوس واصلة ') + fmt(p.amount) + ' في ' + accName(accId), 'تراجع', () => { removeTx(tx.id); save(); render(); });
+    done((p.type === 'salary' ? L('المرتب ', 'Salary ') : L('فلوس واصلة ', 'Money received ')) + fmt(p.amount) + L(' في ', ' in ') + accName(accId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
   }
   function doWithdraw(from, amount) {
-    const tx = addTx({ type: 'transfer', amount, accountId: from, toAccountId: 'cash', note: 'سحب كاش', date: nowKey(), source: 'quick' });
+    const tx = addTx({ type: 'transfer', amount, accountId: from, toAccountId: 'cash', note: L('سحب كاش', 'Cash withdrawal'), date: nowKey(), source: 'quick' });
     if (acc(from) && acc(from).type === 'bank') S.settings.withdrawAccount = from;
     save(); pendingQuick = null; closeQuickSheet(); render();
-    done('سحبت ' + fmt(amount) + ' من ' + accName(from) + '. الكاش دلوقتي ' + fmt(C.balances(S).cash), 'تراجع', () => { removeTx(tx.id); save(); render(); });
+    done(L('سحبت ', 'Withdrew ') + fmt(amount) + L(' من ', ' from ') + accName(from) + L('. الكاش دلوقتي ', '. Cash is now ') + fmt(C.balances(S).cash), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
+  }
+
+  // ---------- quick buttons (worked out from the user's own history) ----------
+  function quickBtn(key) { return C.quickButtons(S, today(), 50).find(b => b.key === key) || null; }
+  function logQuickButton(b, amount) {
+    if (!(amount > 0) || !acc(b.accountId)) { toast(L('اكتب المبلغ', 'Enter the amount')); return; }
+    const tx = { type: 'expense', amount, accountId: b.accountId, cat: b.cat, sub: b.cat === 'car' ? (b.sub || null) : null, merchant: b.merchant, note: b.note, date: nowKey(), source: 'quick' };
+    const f = C.suggestFixed(S, tx); if (f) tx.fixedId = f;
+    addTx(tx); save(); closeSheet(); render();
+    done((b.label || catName(cat(b.cat))) + ' ' + fmt(amount) + L(' على ', ' on ') + catName(cat(b.cat)) + L(' من ', ' from ') + accName(tx.accountId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
+  }
+  function openQuickAmount(key) {
+    const b = quickBtn(key); if (!b) return;
+    openSheet('<h2>' + esc(b.label || catName(cat(b.cat))) + '</h2><p class="muted small">' + esc(catName(cat(b.cat))) + ' · ' + esc(accName(b.accountId)) + '</p>' +
+      '<label class="f">' + L('المبلغ', 'Amount') + '</label><input id="qbAmount" inputmode="decimal" value="' + esc(b.amount) + '">' +
+      '<div class="btns"><button class="btn-main" data-action="qbLog">' + L('سجّل', 'Log it') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>' +
+      '<button class="btn-red btn-block" data-action="qbHide">' + L('اخفي الزرار ده', 'Hide this button') + '</button>');
+    draft = { qbKey: key };
   }
 
   // ---------- paste SMS ----------
   function openPaste() {
-    openSheet('<h2>الصق رسالة البنك</h2><p class="muted small">انسخ الرسالة من الرسائل، ودوس جوه الخانة واختار لصق.</p>' +
-      '<textarea id="smsText" placeholder="الصق الرسالة هنا"></textarea>' +
-      '<div class="btns"><button class="btn-main" data-action="parseSMS">افهم الرسالة</button><button data-action="clipPaste">الصق من الحافظة</button></div>' +
-      '<button class="btn-ghost btn-block" data-action="closeSheet">إلغاء</button>');
+    openSheet('<h2>' + L('الصق رسالة البنك', 'Paste a bank message') + '</h2><p class="muted small">' + L('انسخ الرسالة من الرسائل، ودوس جوه الخانة واختار لصق.', 'Copy the message from Messages, tap inside the box and choose Paste.') + '</p>' +
+      '<textarea id="smsText" placeholder="' + L('الصق الرسالة هنا', 'Paste the message here') + '"></textarea>' +
+      '<div class="btns"><button class="btn-main" data-action="parseSMS">' + L('افهم الرسالة', 'Read the message') + '</button><button data-action="clipPaste">' + L('الصق من الحافظة', 'Paste from clipboard') + '</button></div>' +
+      '<button class="btn-ghost btn-block" data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button>');
   }
   async function clipPaste() {
     try {
       const t = await navigator.clipboard.readText();
       if (t) { $('#smsText').value = t; parseSMSFlow(); return; }
     } catch (e) { /* not allowed */ }
-    toast('دوس جوه الخانة واختار لصق');
+    toast(L('دوس جوه الخانة واختار لصق', 'Tap inside the box and choose Paste'));
     $('#smsText').focus();
   }
   function parseSMSFlow() {
     const text = ($('#smsText') || {}).value || '';
-    if (!text.trim()) { toast('الخانة فاضية'); return; }
+    if (!text.trim()) { toast(L('الخانة فاضية', 'The box is empty')); return; }
     const p = C.parseSMS(text, new Date());
     const dup = C.findDuplicate(S, p);
     if (p.kind === 'statement') return openStatement(p, dup);
@@ -477,8 +764,8 @@
       rememberDigits: !m.sure && (p.accountDigits || p.cardDigits) ? true : false
     };
     if (dup) d.blocked = true;
-    if (dup) d.warnings.push({ cls: 'red', text: dup.reason === 'same' ? 'الرسالة دي اتسجلت قبل كده.' : 'في حركة متسجلة بنفس الرقم المرجعي (' + txTitle(dup.tx) + ' ' + fmt(dup.tx.amount) + ').' });
-    if (p.currency === 'FX') { d.warnings.push({ text: 'المبلغ بعملة أجنبية. اكتب المبلغ بالجنيه، ومصاريف تحويل العملة في خانتها.' }); d.note = 'مبلغ أجنبي ' + fmt(p.amount); d.amount = null; }
+    if (dup) d.warnings.push({ cls: 'red', text: dup.reason === 'same' ? L('الرسالة دي اتسجلت قبل كده.', 'This message was already recorded.') : L('في حركة متسجلة بنفس الرقم المرجعي (', 'A transaction with the same reference exists (') + txTitle(dup.tx) + ' ' + fmt(dup.tx.amount) + ').' });
+    if (p.currency === 'FX') { d.warnings.push({ text: L('المبلغ بعملة أجنبية. اكتب المبلغ بالجنيه، ومصاريف تحويل العملة في خانتها.', 'The amount is in a foreign currency. Enter the amount in EGP, and the FX fee in its own box.') }); d.note = L('مبلغ أجنبي ', 'Foreign amount ') + fmt(p.amount); d.amount = null; }
     switch (p.kind) {
       case 'purchase':
         d.type = 'expense';
@@ -487,25 +774,25 @@
       case 'transfer_out':
         if (C.startsWithName(p.counterparty, S.settings.namePrefix)) {
           d.type = 'transfer'; d.toAccountId = null;
-          d.warnings.push({ text: 'الاسم بيبدأ بـ ' + S.settings.namePrefix + '، فشكله تحويل بين حساباتك. اختار الحساب اللي الفلوس راحت له، أو غيّر النوع لمصروف.' });
-        } else { d.type = 'expense'; if (!p.counterparty) d.warnings.push({ text: 'الرسالة مفيهاش اسم المستلم، اختار البند.' }); }
+          d.warnings.push({ text: L('الاسم بيبدأ بـ ', 'The name starts with ') + S.settings.namePrefix + L('، فشكله تحويل بين حساباتك. اختار الحساب اللي الفلوس راحت له، أو غيّر النوع لمصروف.', ', so it looks like a transfer between your accounts. Pick the account it went to, or change the type to expense.') });
+        } else { d.type = 'expense'; if (!p.counterparty) d.warnings.push({ text: L('الرسالة مفيهاش اسم المستلم، اختار البند.', 'The message has no recipient name, pick the category.') }); }
         break;
       case 'transfer_in': {
         d.type = 'income'; d.incomeKind = 'other';
         const pair = m.id ? C.findInternalPair(S, m.id, p.amount, d.date) : null;
-        if (pair) { d.pairWith = pair.id; d.blocked = true; d.warnings.push({ cls: 'red', text: 'الفلوس دي متسجلة قبل كده كتحويل من ' + accName(pair.accountId) + ' لنفس الحساب، فمش لازم تتسجل تاني.' }); }
-        else if (C.startsWithName(p.counterparty, S.settings.namePrefix)) { d.type = 'transfer'; d.toAccountId = m.id; d.accountId = null; d.incoming = true; d.warnings.push({ text: 'المرسل اسمه بيبدأ بـ ' + S.settings.namePrefix + '، فشكله تحويل من حساب تاني ليك. اختار الحساب اللي اتحولت منه.' }); }
+        if (pair) { d.pairWith = pair.id; d.blocked = true; d.warnings.push({ cls: 'red', text: L('الفلوس دي متسجلة قبل كده كتحويل من ', 'This money was already recorded as a transfer from ') + accName(pair.accountId) + L(' لنفس الحساب، فمش لازم تتسجل تاني.', ' to the same account, so no need to record it again.') }); }
+        else if (C.startsWithName(p.counterparty, S.settings.namePrefix)) { d.type = 'transfer'; d.toAccountId = m.id; d.accountId = null; d.incoming = true; d.warnings.push({ text: L('المرسل اسمه بيبدأ بـ ', 'The sender\'s name starts with ') + S.settings.namePrefix + L('، فشكله تحويل من حساب تاني ليك. اختار الحساب اللي اتحولت منه.', ', so it looks like a transfer from another of your accounts. Pick the account it came from.') }); }
         break;
       }
-      case 'withdrawal': d.type = 'transfer'; d.toAccountId = 'cash'; d.note = 'سحب كاش'; break;
+      case 'withdrawal': d.type = 'transfer'; d.toAccountId = 'cash'; d.note = L('سحب كاش', 'Cash withdrawal'); break;
       case 'refund': d.type = 'refund'; break;
       default:
-        d.warnings.push({ text: 'مفهمتش الرسالة كلها، كمّل البيانات بإيدك.' + (p.amount ? ' المبلغ اللي لقيته مكتوب.' : '') });
+        d.warnings.push({ text: L('مفهمتش الرسالة كلها، كمّل البيانات بإيدك.', 'I could not read the whole message, fill in the rest by hand.') + (p.amount ? L(' المبلغ اللي لقيته مكتوب.', ' The amount I found is filled in.') : '') });
         d.note = '';
     }
     if ((p.kind === 'transfer_in' || p.kind === 'refund') && !p.cardDigits && !p.isCredit && (d.accountId || d.toAccountId) && acc(d.accountId || d.toAccountId) && acc(d.accountId || d.toAccountId).type === 'card') { if (d.toAccountId) d.toAccountId = null; else d.accountId = null; d.accountSure = false; }
     if ((d.type === 'expense' || d.type === 'refund') && d.merchant) { const mm = C.findMerchant(S, d.merchant); if (mm) { d.cat = mm.cat; d.sub = mm.sub || null; } }
-    if (!m.sure && m.options && m.options.length > 1 && !(d.incoming)) d.warnings.push({ text: 'مش عارف الرسالة من أنهي حساب، اختار الحساب تحت.' + ((p.accountDigits || p.cardDigits) ? ' هفتكر الأرقام للمرة الجاية.' : '') });
+    if (!m.sure && m.options && m.options.length > 1 && !(d.incoming)) d.warnings.push({ text: L('مش عارف الرسالة من أنهي حساب، اختار الحساب تحت.', 'I cannot tell which account the message is from, pick the account below.') + ((p.accountDigits || p.cardDigits) ? L(' هفتكر الأرقام للمرة الجاية.', ' I will remember the digits for next time.') : '') });
     if (p.balance != null && p.currency !== 'FX') d.balanceCheck = p.balance;
     if (d.type === 'expense') { d.label = ''; d.fixedId = C.suggestFixed(S, d) || null; }
     openEntry(d);
@@ -513,19 +800,20 @@
   function openStatement(p, dup) {
     const st = p.statement;
     const m = C.matchAccount(S, p);
-    const cardAcc = m.id && acc(m.id) && acc(m.id).type === 'card' ? m.id : 'card';
-    draft = { statement: st, smsHash: p.hash, cardAcc, cardDigits: p.cardDigits };
-    openSheet('<h2>كشف حساب الكارت</h2>' + (dup ? '<div class="warn red">الرسالة دي اتسجلت قبل كده.</div>' : '') +
-      '<p class="muted small">الكشف مش مصروف جديد، لأن مشترياته اتسجلت قبل كده. هيحدّث شاشة الكارت بس.</p>' +
-      '<div class="kv"><span>الإجمالي</span><b>' + cur(st.total) + '</b><span>الحد الأدنى</span><b>' + cur(st.min || 0) + '</b><span>ميعاد السداد</span><b>' + esc(st.due ? dateLabel(st.due) : 'مش موجود') + '</b></div>' +
-      '<div class="btns"><button class="btn-main" data-action="applyStatement">حدّث الكارت</button><button data-action="closeSheet">إلغاء</button></div>');
+    const cardAccId = m.id && acc(m.id) && acc(m.id).type === 'card' ? m.id : 'card';
+    draft = { statement: st, smsHash: p.hash, cardAcc: cardAccId, cardDigits: p.cardDigits };
+    openSheet('<h2>' + L('كشف حساب الكارت', 'Card statement') + '</h2>' + (dup ? '<div class="warn red">' + L('الرسالة دي اتسجلت قبل كده.', 'This message was already recorded.') + '</div>' : '') +
+      '<p class="muted small">' + L('الكشف مش مصروف جديد، لأن مشترياته اتسجلت قبل كده. هيحدّث شاشة الكارت بس.', 'The statement is not a new expense, its purchases were already recorded. It only updates the card screen.') + '</p>' +
+      '<div class="kv"><span>' + L('الإجمالي', 'Total') + '</span><b>' + cur(st.total) + '</b><span>' + L('الحد الأدنى', 'Minimum') + '</span><b>' + cur(st.min || 0) + '</b><span>' + L('ميعاد السداد', 'Due date') + '</span><b>' + esc(st.due ? dateLabel(st.due) : L('مش موجود', 'not found')) + '</b></div>' +
+      '<div class="btns"><button class="btn-main" data-action="applyStatement">' + L('حدّث الكارت', 'Update the card') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
   }
   function applyStatement() {
     const d = draft; const a = acc(d.cardAcc);
-    a.statementTotal = d.statement.total; a.minDue = d.statement.min; if (d.statement.due) a.dueDate = d.statement.due; a.statementDate = today();
+    a.statementTotal = d.statement.total; a.minDue = d.statement.min; if (d.statement.due) { a.dueDate = d.statement.due; if (!a.dueDay) a.dueDay = +d.statement.due.slice(8, 10); } a.statementDate = today();
     if (d.cardDigits && !a.cardDigits.includes(d.cardDigits)) a.cardDigits.push(d.cardDigits);
     S.smsLog[d.smsHash] = nowKey();
-    save(); closeSheet(); render(); toast(d.statement.due ? 'اتحدّث الكارت، والسداد يوم ' + dateLabel(d.statement.due) : 'اتحدّث الكارت');
+    const due = d.statement.due;
+    save(); closeSheet(); render(); toast(due ? L('اتحدّث الكارت، والسداد يوم ', 'Card updated, payment due ') + dateLabel(due) : L('اتحدّث الكارت', 'Card updated'));
   }
 
   // ---------- entry sheet ----------
@@ -534,51 +822,52 @@
       date: nowKey(), incomeKind: 'other', fixedId: null, source: 'manual', warnings: [] }, over || {});
   }
   function accOptions(sel, filter, allowEmpty) {
-    return (allowEmpty ? '<option value="">اختار الحساب</option>' : '') + S.accounts.filter(filter || (() => true)).map(a => '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(a.name) + '</option>').join('');
+    return (allowEmpty ? '<option value="">' + L('اختار الحساب', 'Choose the account') + '</option>' : '') + S.accounts.filter(filter || (() => true)).map(a => '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(accLabel(a)) + '</option>').join('');
   }
   function openEntry(d) {
     draft = d;
     const editing = !!d.editingId;
     const T = d.type;
-    const types = [['expense', 'مصروف'], ['income', 'دخل'], ['transfer', 'بين حساباتي'], ['refund', 'مرتجع']];
-    let h = '<h2>' + (editing ? 'تعديل الحركة' : (d.source === 'sms' ? 'راجع الحركة قبل الحفظ' : 'إدخال يدوي')) + '</h2>';
-    h += (d.warnings || []).map((w, i) => '<div class="warn ' + (w.cls || '') + '">' + esc(w.text) + (w.btn ? '<div class="btns"><button data-action="' + w.action + '">' + esc(w.btn) + '</button></div>' : '') + '</div>').join('');
+    const types = [['expense', L('مصروف', 'Expense')], ['income', L('دخل', 'Income')], ['transfer', L('بين حساباتي', 'Between mine')], ['refund', L('مرتجع', 'Refund')]];
+    let h = '<h2>' + (editing ? L('تعديل الحركة', 'Edit transaction') : (d.source === 'sms' ? L('راجع الحركة قبل الحفظ', 'Check the transaction before saving') : L('إدخال يدوي', 'Manual entry'))) + '</h2>';
+    if (d.catWarn) h += '<div class="warn red" id="catWarn"><b>' + L('اختار البند الأول.', 'Pick a category first.') + '</b> ' + L('مينفعش تتسجل من غير بند.', 'It cannot be saved without one.') + '</div>';
+    h += (d.warnings || []).map(w => '<div class="warn ' + (w.cls || '') + '">' + esc(w.text) + (w.btn ? '<div class="btns"><button data-action="' + w.action + '">' + esc(w.btn) + '</button></div>' : '') + '</div>').join('');
     if (T === 'adjust') {
-      h += '<div class="kv"><span>تصحيح رصيد</span><b>' + cur(d.amount) + '</b><span>الحساب</span><b>' + esc(accName(d.accountId)) + '</b></div>';
-      h += '<div class="btns"><button class="btn-red" data-action="deleteTx">مسح</button><button data-action="closeSheet">إغلاق</button></div>';
+      h += '<div class="kv"><span>' + L('تصحيح رصيد', 'Balance correction') + '</span><b>' + cur(d.amount) + '</b><span>' + L('الحساب', 'Account') + '</span><b>' + esc(accName(d.accountId)) + '</b></div>';
+      h += '<div class="btns"><button class="btn-red" data-action="deleteTx">' + L('مسح', 'Delete') + '</button><button data-action="closeSheet">' + L('إغلاق', 'Close') + '</button></div>';
       openSheet(h); return;
     }
     h += '<div class="seg" id="typeSeg">' + types.map(t => '<button type="button" data-action="setType" data-id="' + t[0] + '" class="' + (t[0] === T ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div>';
-    h += '<label class="f">المبلغ بالجنيه</label><input id="fAmount" type="text" inputmode="decimal" value="' + (d.amount != null ? esc(d.amount) : '') + '" placeholder="0">';
-    if (T === 'transfer') {
-      h += '<label class="f">من حساب</label><select id="fAcc">' + accOptions(d.accountId, a => a.type !== 'card', true) + '</select>';
-      h += '<label class="f">إلى حساب</label><select id="fTo">' + accOptions(d.toAccountId, null, true) + '</select>';
-      h += '<p class="muted small">التحويل بين حساباتك مش مصروف. سداد الكارت والسحب للكاش تحويل بين حساباتك.</p>';
-    } else {
-      h += '<label class="f">' + (T === 'income' ? 'الحساب اللي دخلت فيه' : T === 'refund' ? 'الحساب اللي الفلوس رجعت له' : 'الحساب اللي اتدفع منه') + '</label><select id="fAcc">' + accOptions(d.accountId, T === 'income' ? (a => a.type !== 'card') : null, !d.accountId) + '</select>';
-    }
-    if (d.source === 'sms' && d.rememberDigits) h += '<label class="check"><input type="checkbox" id="fRemember" checked><span>افتكر آخر أرقام الرسالة (<bdi class="n">' + esc(d.parsed.cardDigits || d.parsed.accountDigits) + '</bdi>) للحساب ده</span></label>';
-    if (T === 'income') {
-      h += '<label class="f">نوع الدخل</label><div class="seg"><button type="button" data-action="setIncome" data-id="salary" class="' + (d.incomeKind === 'salary' ? 'on' : '') + '">مرتب</button><button type="button" data-action="setIncome" data-id="other" class="' + (d.incomeKind !== 'salary' ? 'on' : '') + '">فلوس واصلة</button></div>';
-      h += '<label class="f">من مين</label><input id="fMerchant" value="' + esc(d.merchant) + '">';
-    }
     if (T === 'expense' || T === 'refund') {
-      h += '<label class="f">البند</label><div class="chips" id="catChips">' + catUsage().map(c => '<button type="button" class="chip' + (c.id === d.cat ? ' on' : '') + '" data-action="setCat" data-id="' + c.id + '">' + c.icon + ' ' + esc(c.name) + '</button>').join('') + '</div>';
-      if (d.cat === 'car') h += '<label class="f">بند العربية</label><div class="chips">' + C.CAR_SUBS.map(s => '<button type="button" class="chip' + (s === d.sub ? ' on' : '') + '" data-action="setSub" data-id="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>';
-      h += '<label class="f">المتجر أو الشخص</label><input id="fMerchant" value="' + esc(d.merchant) + '" style="unicode-bidi:plaintext">';
+      h += '<label class="f">' + L('البند', 'Category') + '</label><div class="chips" id="catChips">' + catUsage().map(c => catChipHTML(c, 'setCat', c.id === d.cat)).join('') + '</div>';
+      if (d.cat === 'car') h += '<label class="f">' + L('بند العربية', 'Car type') + '</label><div class="chips">' + C.CAR_SUBS.map(s => '<button type="button" class="chip' + (s === d.sub ? ' on' : '') + '" data-action="setSub" data-id="' + esc(s) + '">' + esc(subName(s)) + '</button>').join('') + '</div>';
     }
+    h += '<label class="f">' + L('المبلغ بالجنيه', 'Amount in EGP') + '</label><input id="fAmount" type="text" inputmode="decimal" value="' + (d.amount != null ? esc(d.amount) : '') + '" placeholder="0">';
+    if (T === 'transfer') {
+      h += '<label class="f">' + L('من حساب', 'From account') + '</label><select id="fAcc">' + accOptions(d.accountId, a => a.type !== 'card', true) + '</select>';
+      h += '<label class="f">' + L('إلى حساب', 'To account') + '</label><select id="fTo">' + accOptions(d.toAccountId, null, true) + '</select>';
+      h += '<p class="muted small">' + L('التحويل بين حساباتك مش مصروف. سداد الكارت والسحب للكاش تحويل بين حساباتك.', 'A transfer between your accounts is not an expense. Paying the card and withdrawing cash are transfers.') + '</p>';
+    } else {
+      h += '<label class="f">' + (T === 'income' ? L('الحساب اللي دخلت فيه', 'Account it arrived in') : T === 'refund' ? L('الحساب اللي الفلوس رجعت له', 'Account the money returned to') : L('الحساب اللي اتدفع منه', 'Account it was paid from')) + '</label><select id="fAcc">' + accOptions(d.accountId, T === 'income' ? (a => a.type !== 'card') : null, !d.accountId) + '</select>';
+    }
+    if (d.source === 'sms' && d.rememberDigits) h += '<label class="check"><input type="checkbox" id="fRemember" checked><span>' + L('افتكر آخر أرقام الرسالة (', 'Remember the digits from the message (') + '<bdi class="n">' + esc(d.parsed.cardDigits || d.parsed.accountDigits) + '</bdi>' + L(') للحساب ده', ') for this account') + '</span></label>';
+    if (T === 'income') {
+      h += '<label class="f">' + L('نوع الدخل', 'Income type') + '</label><div class="seg"><button type="button" data-action="setIncome" data-id="salary" class="' + (d.incomeKind === 'salary' ? 'on' : '') + '">' + L('مرتب', 'Salary') + '</button><button type="button" data-action="setIncome" data-id="other" class="' + (d.incomeKind !== 'salary' ? 'on' : '') + '">' + L('فلوس واصلة', 'Money received') + '</button></div>';
+      h += '<label class="f">' + L('من مين', 'From whom') + '</label><input id="fMerchant" value="' + esc(d.merchant) + '">';
+    }
+    if (T === 'expense' || T === 'refund') h += '<label class="f">' + L('المتجر أو الشخص', 'Merchant or person') + '</label><input id="fMerchant" value="' + esc(d.merchant) + '" style="unicode-bidi:plaintext">';
     if (T === 'expense') {
-      h += '<details' + (d.fee ? ' open' : '') + '><summary class="muted small">مصاريف تحويل عملة (للشراء الأجنبي)</summary><input id="fFee" type="text" inputmode="decimal" value="' + (d.fee ? esc(d.fee) : '') + '" placeholder="0"></details>';
-      h += '<label class="f">مصروف ثابت؟</label><select id="fFixed"><option value="">لا</option>' + S.fixed.map(f => '<option value="' + f.id + '"' + (f.id === d.fixedId ? ' selected' : '') + '>' + esc(f.name) + '</option>').join('') + '</select>';
+      h += '<details' + (d.fee ? ' open' : '') + '><summary class="muted small">' + L('مصاريف تحويل عملة (للشراء الأجنبي)', 'Currency conversion fee (foreign purchases)') + '</summary><input id="fFee" type="text" inputmode="decimal" value="' + (d.fee ? esc(d.fee) : '') + '" placeholder="0"></details>';
+      h += '<label class="f">' + L('مصروف ثابت؟', 'Fixed expense?') + '</label><select id="fFixed"><option value="">' + L('لا', 'No') + '</option>' + S.fixed.map(f => '<option value="' + f.id + '"' + (f.id === d.fixedId ? ' selected' : '') + '>' + esc(f.name) + '</option>').join('') + '</select>';
     }
-    h += '<label class="f">التاريخ والوقت</label><input id="fDate" type="datetime-local" value="' + esc(d.date) + '">';
-    h += '<label class="f">ملاحظة</label><input id="fNote" value="' + esc(d.note || '') + '">';
-    if (d.source === 'sms' && d.parsed) h += '<details><summary class="muted small">نص الرسالة</summary><p class="small muted" style="unicode-bidi:plaintext;white-space:pre-wrap">' + esc(d.parsed.raw) + '</p></details>';
-    if (d.blocked) h += '<div class="btns"><button class="btn-main" data-action="' + (d.pairWith ? 'skipPaired' : 'skipDup') + '">متسجلهاش</button><button data-action="saveEntry">سجّلها برضه</button></div>';
-    else h += '<div class="btns"><button class="btn-main" data-action="saveEntry">حفظ</button><button data-action="closeSheet">إلغاء</button></div>';
+    h += '<label class="f">' + L('التاريخ والوقت', 'Date and time') + '</label><input id="fDate" type="datetime-local" value="' + esc(d.date) + '">';
+    h += '<label class="f">' + L('ملاحظة', 'Note') + '</label><input id="fNote" value="' + esc(d.note || '') + '">';
+    if (d.source === 'sms' && d.parsed) h += '<details><summary class="muted small">' + L('نص الرسالة', 'Message text') + '</summary><p class="small muted" style="unicode-bidi:plaintext;white-space:pre-wrap">' + esc(d.parsed.raw) + '</p></details>';
+    if (d.blocked) h += '<div class="btns"><button class="btn-main" data-action="' + (d.pairWith ? 'skipPaired' : 'skipDup') + '">' + L('متسجلهاش', 'Do not record') + '</button><button data-action="saveEntry">' + L('سجّلها برضه', 'Record anyway') + '</button></div>';
+    else h += '<div class="btns"><button class="btn-main" data-action="saveEntry">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
     if (editing) {
-      h += '<div class="btns"><button class="btn-red" data-action="deleteTx">مسح الحركة</button>' +
-        (T === 'expense' && acc(d.accountId) && acc(d.accountId).type === 'card' ? '<button data-action="toInstalment">حوّلها تقسيط</button>' : '') + '</div>';
+      h += '<div class="btns"><button class="btn-red" data-action="deleteTx">' + L('مسح الحركة', 'Delete transaction') + '</button>' +
+        (T === 'expense' && acc(d.accountId) && acc(d.accountId).type === 'card' ? '<button data-action="toInstalment">' + L('حوّلها تقسيط', 'Turn into instalments') + '</button>' : '') + '</div>';
     }
     openSheet(h);
   }
@@ -602,19 +891,19 @@
       if (d.incoming || (d.parsed && d.parsed.kind === 'transfer_in')) { d.toAccountId = d.accountId; d.accountId = null; d.incoming = true; }
       else d.toAccountId = d.toAccountId || null;
     } else if (t !== 'transfer' && d.type === 'transfer' && d.incoming) { d.accountId = d.toAccountId; d.toAccountId = null; d.incoming = false; }
-    d.type = t; openEntry(d);
+    d.type = t; d.catWarn = false; openEntry(d);
   }
   async function saveEntry() {
     readEntry();
     const d = draft;
-    if (!(d.amount > 0)) { toast('اكتب المبلغ'); return; }
-    if ((d.type === 'expense' || d.type === 'refund') && !d.cat) { toast('اختار البند'); return; }
-    if (!d.accountId) { toast('اختار الحساب'); return; }
+    if ((d.type === 'expense' || d.type === 'refund') && !d.cat) { d.catWarn = true; openEntry(d); $('#sheet').scrollTop = 0; return; }
+    if (!(d.amount > 0)) { toast(L('اكتب المبلغ', 'Enter the amount')); return; }
+    if (!d.accountId) { toast(L('اختار الحساب', 'Choose the account')); return; }
     if (d.type === 'transfer') {
-      if (!d.toAccountId) { toast('اختار الحساب اللي الفلوس راحت له'); return; }
-      if (d.toAccountId === d.accountId) { toast('الحسابين لازم يكونوا مختلفين'); return; }
+      if (!d.toAccountId) { toast(L('اختار الحساب اللي الفلوس راحت له', 'Choose the account the money went to')); return; }
+      if (d.toAccountId === d.accountId) { toast(L('الحسابين لازم يكونوا مختلفين', 'The two accounts must be different')); return; }
     }
-    if (d.type === 'income' && acc(d.accountId).type === 'card') { toast('الدخل مينفعش يدخل على الكارت. استخدم مرتجع أو تحويل.'); return; }
+    if (d.type === 'income' && acc(d.accountId).type === 'card') { toast(L('الدخل مينفعش يدخل على الكارت. استخدم مرتجع أو تحويل.', 'Income cannot go onto the card. Use a refund or a transfer.')); return; }
     if (!d.date || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(d.date)) d.date = nowKey();
     // remember digits
     if (d.rememberDigits && d.parsed) {
@@ -628,7 +917,8 @@
     // internal transfer recorded from the sending side: an income on the other side may already be there
     if (d.type === 'transfer' && !d.editingId) {
       const inc = C.findIncomeForInternal(S, d.toAccountId, d.amount, d.date);
-      if (inc && await ask('في ' + fmt(inc.amount) + ' متسجلة دخل في ' + accName(inc.accountId) + ' يوم ' + dateLabel(inc.date) + '. دي نفس التحويل؟ لو أيوه هشيلها علشان متتحسبش مرتين.', 'أيوه، شيلها', 'لا')) {
+      if (inc && await ask(L('في ' + fmt(inc.amount) + ' متسجلة دخل في ' + accName(inc.accountId) + ' يوم ' + dateLabel(inc.date) + '. دي نفس التحويل؟ لو أيوه هشيلها علشان متتحسبش مرتين.',
+        fmt(inc.amount) + ' is recorded as income in ' + accName(inc.accountId) + ' on ' + dateLabel(inc.date) + '. Is it the same transfer? If yes I will remove it so it is not counted twice.'), L('أيوه، شيلها', 'Yes, remove it'), L('لا', 'No'))) {
         removeTx(inc.id); d.pairedIn = true;
         if (inc.smsHash) d.otherSmsHash = inc.smsHash;
       }
@@ -658,7 +948,7 @@
     save();
     const bc = d.balanceCheck;
     closeSheet(); render();
-    done(d.editingId ? 'اتعدلت' : 'اتسجلت');
+    done(d.editingId ? L('اتعدلت', 'Updated') : L('اتسجلت', 'Saved'));
     // the SMS "available balance" is checked only for a bank account, at the SMS time, and only if nothing later was recorded there
     const chkId = tx.type === 'transfer' && d.incoming ? tx.toAccountId : tx.accountId;
     const chkAcc = acc(chkId);
@@ -666,8 +956,9 @@
       const later = S.txs.some(t => t.id !== tx.id && t.date > tx.date && C.txEffects(t).some(e => e[0] === chkId));
       const mine = C.balances(S, tx.date)[chkId];
       if (!later && Math.abs(mine - bc) > 0.01) {
-        const ok = await ask('الرصيد المتاح في الرسالة ' + fmt(bc) + '، والتطبيق حاسب ' + fmt(mine) + '. أصحح رصيد ' + chkAcc.name + ' في التطبيق؟ التصحيح مش بيتحسب مصروف.', 'صحّح', 'سيبه');
-        if (ok) { addTx({ type: 'adjust', amount: C.round2(bc - mine), accountId: chkId, date: tx.date, note: 'تصحيح من رصيد الرسالة', source: 'system' }); save(); render(); toast('اتصحح الرصيد'); }
+        const ok = await ask(L('الرصيد المتاح في الرسالة ' + fmt(bc) + '، والتطبيق حاسب ' + fmt(mine) + '. أصحح رصيد ' + chkAcc.name + ' في التطبيق؟ التصحيح مش بيتحسب مصروف.',
+          'The available balance in the message is ' + fmt(bc) + ' but the app has ' + fmt(mine) + '. Correct the balance of ' + accLabel(chkAcc) + ' in the app? A correction is not counted as an expense.'), L('صحّح', 'Correct'), L('سيبه', 'Leave it'));
+        if (ok) { addTx({ type: 'adjust', amount: C.round2(bc - mine), accountId: chkId, date: tx.date, note: L('تصحيح من رصيد الرسالة', 'Correction from the message balance'), source: 'system' }); save(); render(); toast(L('اتصحح الرصيد', 'Balance corrected')); }
       }
     }
   }
@@ -677,17 +968,44 @@
   }
   async function deleteTx() {
     const d = draft;
-    if (!(await ask('أمسح الحركة دي؟', 'امسح', 'لا'))) return;
+    if (!(await ask(L('أمسح الحركة دي؟', 'Delete this transaction?'), L('امسح', 'Delete'), L('لا', 'No')))) return;
     const t = S.txs.find(x => x.id === d.editingId);
     if (t && t.smsHash) delete S.smsLog[t.smsHash];
     if (t && t.otherSmsHash) delete S.smsLog[t.otherSmsHash];
-    removeTx(d.editingId); save(); closeSheet(); render(); toast('اتمسحت');
+    removeTx(d.editingId); save(); closeSheet(); render(); toast(L('اتمسحت', 'Deleted'));
   }
   function skipPaired() {
     const d = draft;
     if (d.smsHash) S.smsLog[d.smsHash] = nowKey();
     const p = S.txs.find(t => t.id === d.pairWith); if (p) p.pairedIn = true;
-    save(); closeSheet(); render(); toast('تمام، مش هتتسجل تاني');
+    save(); closeSheet(); render(); toast(L('تمام، مش هتتسجل تاني', 'OK, it will not be recorded'));
+  }
+
+  // ---------- paying the card ----------
+  function openPayCard() {
+    const t = today();
+    const cardA = cardAcc(); if (!cardA) return;
+    const cyc = C.cardCycle(S, t);
+    let amount = cyc && !cyc.needSetup ? cyc.dueAmount : null;
+    if (cyc && cyc.needSetup) { const info = C.cardInfo(S, cardA.id, t); if (info && info.statementTotal != null) amount = Math.max(0, C.round2(info.statementTotal - info.paidSinceStatement)); }
+    const banks = bankAccounts();
+    const from = banks.find(b => b.id === S.settings.withdrawAccount) ? S.settings.withdrawAccount : (banks[0] ? banks[0].id : '');
+    draft = { payCard: true };
+    openSheet('<h2>' + L('سداد الكارت', 'Pay the card') + '</h2>' +
+      (cyc && !cyc.needSetup && cyc.closed ? '<p class="muted small">' + L('المستحق ', 'Due ') + fmt(cyc.dueAmount) + ' ' + cu() + L('، ميعاد السداد ', ', payment date ') + dateLabel(cyc.dueDate) + '</p>' : '') +
+      '<label class="f">' + L('المبلغ', 'Amount') + '</label><input id="pcAmount" inputmode="decimal" value="' + (amount > 0 ? esc(amount) : '') + '" placeholder="0">' +
+      '<label class="f">' + L('من حساب', 'From account') + '</label><select id="pcFrom">' + banks.map(b => '<option value="' + b.id + '"' + (b.id === from ? ' selected' : '') + '>' + esc(accLabel(b)) + '</option>').join('') + '</select>' +
+      '<p class="muted small">' + L('ده تحويل من حسابك للكارت، مش مصروف جديد. المشتريات اتحسبت يوم ما اشتريتها.', 'This is a transfer from your account to the card, not a new expense. The purchases were counted the day you made them.') + '</p>' +
+      '<div class="btns"><button class="btn-main" data-action="confirmPayCard">' + ic('check', 'sm') + ' ' + L('تأكيد السداد', 'Confirm payment') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
+  }
+  function confirmPayCard() {
+    const amount = C.toNum(C.normDigits($('#pcAmount').value)), from = $('#pcFrom').value, cardA = cardAcc();
+    if (!(amount > 0)) { toast(L('اكتب المبلغ', 'Enter the amount')); return; }
+    if (!from || !cardA) { toast(L('اختار الحساب', 'Choose the account')); return; }
+    const tx = addTx({ type: 'transfer', amount, accountId: from, toAccountId: cardA.id, note: L('سداد الكارت', 'Card payment'), date: nowKey(), source: 'quick' });
+    S.settings.withdrawAccount = from;
+    save(); closeSheet(); render();
+    done(L('اتسجل سداد الكارت ', 'Card payment recorded ') + fmt(amount) + L(' من ', ' from ') + accName(from), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
   }
 
   // ---------- instalments ----------
@@ -696,14 +1014,14 @@
     const t = today();
     p = p || { id: '', merchant: fromTx ? (fromTx.merchant || fromTx.note || '') : '', monthly: fromTx ? C.round2(fromTx.amount / 6) : '', count: 6, firstMonth: C.addMonths(C.ymOf(t), 1), day: 31, accountId: 'card', addsDebt: true, purchaseDate: fromTx ? fromTx.date : nowKey() };
     draft = { inst: p, fromTx: fromTx ? fromTx.id : null, isNew };
-    let h = '<h2>' + (fromTx ? 'تحويل الشراء لتقسيط' : isNew ? 'شراء جديد بالتقسيط' : 'تعديل القسط') + '</h2>';
-    if (fromTx) h += '<p class="muted small">هشيل الشراء الأصلي (' + fmt(fromTx.amount) + ') وأحط الأقساط مكانه، كل قسط في شهره.</p>';
-    h += '<label class="f">المتجر</label><input id="iMerchant" value="' + esc(p.merchant) + '" style="unicode-bidi:plaintext">' +
-      '<div class="grid2"><div><label class="f">القسط الشهري</label><input id="iMonthly" inputmode="decimal" value="' + esc(p.monthly) + '"></div><div><label class="f">عدد الشهور</label><input id="iCount" inputmode="numeric" value="' + esc(p.count) + '"></div></div>' +
-      '<div class="grid2"><div><label class="f">شهر أول قسط</label><input id="iFirst" type="month" value="' + esc(p.firstMonth) + '"></div><div><label class="f">يوم الخصم</label><input id="iDay" inputmode="numeric" value="' + esc(p.day) + '"></div></div>';
-    if (isNew || p.addsDebt) h += '<label class="check"><input type="checkbox" id="iDebt"' + (p.addsDebt ? ' checked' : '') + '><span>الشراء زوّد مديونية الكارت بإجمالي الأقساط</span></label>';
-    h += '<div class="btns"><button class="btn-main" data-action="saveInst">حفظ</button><button data-action="closeSheet">إلغاء</button></div>';
-    if (!isNew) h += '<button class="btn-red btn-block" data-action="deleteInst">مسح القسط</button>';
+    let h = '<h2>' + (fromTx ? L('تحويل الشراء لتقسيط', 'Turn the purchase into instalments') : isNew ? L('شراء جديد بالتقسيط', 'New instalment purchase') : L('تعديل القسط', 'Edit instalment')) + '</h2>';
+    if (fromTx) h += '<p class="muted small">' + L('هشيل الشراء الأصلي (', 'I will remove the original purchase (') + fmt(fromTx.amount) + L(') وأحط الأقساط مكانه، كل قسط في شهره.', ') and put the instalments in its place, each in its own month.') + '</p>';
+    h += '<label class="f">' + L('المتجر', 'Merchant') + '</label><input id="iMerchant" value="' + esc(p.merchant) + '" style="unicode-bidi:plaintext">' +
+      '<div class="grid2"><div><label class="f">' + L('القسط الشهري', 'Monthly instalment') + '</label><input id="iMonthly" inputmode="decimal" value="' + esc(p.monthly) + '"></div><div><label class="f">' + L('عدد الشهور', 'Months') + '</label><input id="iCount" inputmode="numeric" value="' + esc(p.count) + '"></div></div>' +
+      '<div class="grid2"><div><label class="f">' + L('شهر أول قسط', 'First instalment month') + '</label><input id="iFirst" type="month" value="' + esc(p.firstMonth) + '"></div><div><label class="f">' + L('يوم الخصم', 'Billing day') + '</label><input id="iDay" inputmode="numeric" value="' + esc(p.day) + '"></div></div>';
+    if (isNew || p.addsDebt) h += '<label class="check"><input type="checkbox" id="iDebt"' + (p.addsDebt ? ' checked' : '') + '><span>' + L('الشراء زوّد مديونية الكارت بإجمالي الأقساط', 'The purchase added the total of the instalments to the card debt') + '</span></label>';
+    h += '<div class="btns"><button class="btn-main" data-action="saveInst">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
+    if (!isNew) h += '<button class="btn-red btn-block" data-action="deleteInst">' + L('مسح القسط', 'Delete instalment') + '</button>';
     openSheet(h);
   }
   function saveInst() {
@@ -714,117 +1032,125 @@
     p.firstMonth = $('#iFirst').value;
     p.day = Math.min(31, Math.max(1, parseInt(C.normDigits($('#iDay').value), 10) || 1));
     const dbt = $('#iDebt'); if (dbt) p.addsDebt = dbt.checked;
-    if (!p.merchant || !(p.monthly > 0) || !(p.count > 0) || !/^\d{4}-\d{2}$/.test(p.firstMonth)) { toast('كمّل البيانات'); return; }
+    if (!p.merchant || !(p.monthly > 0) || !(p.count > 0) || !/^\d{4}-\d{2}$/.test(p.firstMonth)) { toast(L('كمّل البيانات', 'Fill in the details')); return; }
     if (p.addsDebt && !p.purchaseDate) p.purchaseDate = nowKey();
     if (!p.id) { p.id = 'inst' + C.uid(); S.instalments.push(p); } else S.instalments = S.instalments.map(x => x.id === p.id ? p : x);
     if (d.fromTx) removeTx(d.fromTx);
-    save(); closeSheet(); render(); toast('اتحفظ القسط');
+    save(); closeSheet(); render(); toast(L('اتحفظ القسط', 'Instalment saved'));
   }
   async function deleteInst() {
     const d = draft;
-    if (!(await ask('أمسح القسط ده؟', 'امسح', 'لا'))) return;
+    if (!(await ask(L('أمسح القسط ده؟', 'Delete this instalment?'), L('امسح', 'Delete'), L('لا', 'No')))) return;
     S.instalments = S.instalments.filter(x => x.id !== d.inst.id); save(); closeSheet(); render();
   }
 
   // ---------- setup & accounts ----------
   function openSetup() {
-    const card = S.accounts.find(a => a.type === 'card');
-    let h = '<h2>الأرصدة الافتتاحية</h2>' +
-      '<div class="banner"><div>لو معاك ملف بياناتك، افتحه وهو يملا الحسابات والأقساط والمصاريف الثابتة.</div><button data-action="importSetup">📥 افتح الملف</button></div><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
-      '<p class="muted small">اكتب رصيد كل حساب النهارده. التطبيق بيبدأ من هنا، ومفيش استيراد لحركات قديمة.</p>' +
-      '<label class="f">أول اسمك بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه بين حساباتك)</label><input id="sName" placeholder="مثال: كريم, KARIM" value="' + esc(S.settings.namePrefix || '') + '">';
+    const card = cardAcc();
+    let h = '<h2>' + L('الأرصدة الافتتاحية', 'Opening balances') + '</h2>' +
+      '<div class="banner"><div>' + L('لو معاك ملف بياناتك، افتحه وهو يملا الحسابات والأقساط والمصاريف الثابتة.', 'If you have your data file, open it and it fills in the accounts, instalments and fixed expenses.') + '</div><button data-action="importSetup">' + L('📥 افتح الملف', '📥 Open the file') + '</button></div><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
+      '<p class="muted small">' + L('اكتب رصيد كل حساب النهارده. التطبيق بيبدأ من هنا، ومفيش استيراد لحركات قديمة.', 'Enter each account\'s balance today. The app starts from here, with no import of old transactions.') + '</p>' +
+      '<label class="f">' + L('أول اسمك بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه بين حساباتك)', 'Your first name in Arabic and English separated by a comma (a transfer to a name starting with it is suggested as between your accounts)') + '</label><input id="sName" placeholder="' + L('مثال: أحمد, AHMED', 'e.g. Ahmed, أحمد') + '" value="' + esc(S.settings.namePrefix || '') + '">';
     for (const a of S.accounts) {
       if (a.type === 'card') continue;
-      h += '<label class="f">' + esc(a.name) + '</label><input data-open="' + a.id + '" inputmode="decimal" value="' + esc(a.opening || '') + '" placeholder="0">';
+      h += '<label class="f">' + esc(accLabel(a)) + '</label><input data-open="' + a.id + '" inputmode="decimal" value="' + esc(a.opening || '') + '" placeholder="0">';
     }
-    if (card) h += '<hr><b>' + esc(card.name) + '</b><div class="grid2"><div><label class="f">المستخدم من الكارت</label><input id="sDebt" inputmode="decimal" placeholder="0" value="' + esc(card.opening ? -card.opening : '') + '"></div><div><label class="f">الحد الائتماني</label><input id="sLimit" inputmode="decimal" value="' + esc(card.limit == null ? '' : card.limit) + '"></div></div>' +
-      '<label class="f">ميعاد السداد الجاي</label><input id="sDue" type="date" value="' + esc(card.dueDate || '') + '">';
-    h += 
-      '<label class="f">بداية المتابعة</label><input id="sStart" type="date" value="' + esc(S.trackingStart) + '">' +
-      (S.fixed.length ? '<hr><b>أيام التذكير بالمصاريف الثابتة</b><p class="muted small">اكتب يوم كل مصروف في الشهر، أو سيبه فاضي من غير تذكير.</p>' : '') +
-      S.fixed.map(f => '<label class="f">' + esc(f.name) + '</label><input data-fday="' + f.id + '" inputmode="numeric" placeholder="يوم من 1 لـ 31" value="' + esc(f.day || '') + '">').join('') +
-      '<p class="muted small">آخر أرقام الحسابات والكروت بتتكتب من الإعدادات، أو التطبيق يسألك عنها أول ما تلزق رسالة.</p>' +
-      '<div class="btns"><button class="btn-main" data-action="saveSetup">حفظ</button><button data-action="closeSheet">بعدين</button></div>';
+    if (card) h += '<hr><b>' + esc(accLabel(card)) + '</b>' +
+      '<div class="warn">' + L('المستخدم من الكارت لازم يكون المديونية الحالية كلها، وفيها مشتريات اتعملت قبل كده والأقساط الجاية. متسجلش المشتريات القديمة دي تاني في التطبيق علشان متتحسبش مرتين.', 'The amount used on the card must be the whole current debt. It already includes past purchases and the future instalments. Do not record those old purchases again in the app, or they would be counted twice.') + '</div>' +
+      '<div class="grid2"><div><label class="f">' + L('المستخدم من الكارت', 'Used on the card') + '</label><input id="sDebt" inputmode="decimal" placeholder="0" value="' + esc(card.opening ? -card.opening : '') + '"></div><div><label class="f">' + L('الحد الائتماني', 'Credit limit') + '</label><input id="sLimit" inputmode="decimal" value="' + esc(card.limit == null ? '' : card.limit) + '"></div></div>' +
+      '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف في الشهر', 'Statement (cut-off) day of the month') + '</label><input id="sStmt" inputmode="numeric" placeholder="1-31" value="' + esc(card.statementDay || '') + '"></div><div><label class="f">' + L('يوم السداد في الشهر', 'Payment due day of the month') + '</label><input id="sDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(card.dueDay || '') + '"></div></div>';
+    h +=
+      '<label class="f">' + L('بداية المتابعة', 'Tracking start') + '</label><input id="sStart" type="date" value="' + esc(S.trackingStart) + '">' +
+      (S.fixed.length ? '<hr><b>' + L('أيام التذكير بالمصاريف الثابتة', 'Reminder days for fixed expenses') + '</b><p class="muted small">' + L('اكتب يوم كل مصروف في الشهر، أو سيبه فاضي من غير تذكير.', 'Enter the day of the month for each one, or leave it empty for no reminder.') + '</p>' : '') +
+      S.fixed.map(f => '<label class="f">' + esc(f.name) + '</label><input data-fday="' + f.id + '" inputmode="numeric" placeholder="' + L('يوم من 1 لـ 31', 'day 1 to 31') + '" value="' + esc(f.day || '') + '">').join('') +
+      '<p class="muted small">' + L('آخر أرقام الحسابات والكروت بتتكتب من الإعدادات، أو التطبيق يسألك عنها أول ما تلزق رسالة.', 'The last digits of accounts and cards are entered in Settings, or the app asks when you paste a message.') + '</p>' +
+      '<div class="btns"><button class="btn-main" data-action="saveSetup">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('بعدين', 'Later') + '</button></div>';
     openSheet(h);
+  }
+  function dayOrNull(v) { const n = parseInt(C.normDigits(v || ''), 10); return n >= 1 && n <= 31 ? n : null; }
+  function fillCardDueDate(card) {
+    if (card && card.statementDay && card.dueDay) { const cyc = C.cardCycle(S, today(), card.id); if (cyc && !cyc.needSetup && !card.dueDate) card.dueDate = cyc.dueDate; }
   }
   function saveSetup() {
     $$('[data-open]').forEach(el => { const a = acc(el.dataset.open); a.opening = C.round2(C.toNum(C.normDigits(el.value)) || 0); });
-    const card = S.accounts.find(a => a.type === 'card');
+    const card = cardAcc();
     if (card && $('#sDebt')) {
       const debt = C.toNum(C.normDigits($('#sDebt').value)); card.opening = isFinite(debt) ? -C.round2(Math.abs(debt)) : 0;
       const lim = C.toNum(C.normDigits($('#sLimit').value)); if (isFinite(lim)) card.limit = C.round2(lim);
-      if ($('#sDue').value) card.dueDate = $('#sDue').value;
+      card.statementDay = dayOrNull($('#sStmt').value); card.dueDay = dayOrNull($('#sDueDay').value);
+      fillCardDueDate(card);
     }
     if ($('#sName')) S.settings.namePrefix = $('#sName').value.trim();
     if ($('#sStart').value) S.trackingStart = $('#sStart').value;
     $$('[data-fday]').forEach(el => { const f = S.fixed.find(x => x.id === el.dataset.fday); const n = parseInt(C.normDigits(el.value), 10); if (f) f.day = n >= 1 && n <= 31 ? n : null; });
-    S.settings.setupDone = true; save(); closeSheet(); render(); toast('اتحفظ');
+    S.settings.setupDone = true; save(); closeSheet(); render(); toast(L('اتحفظ', 'Saved'));
   }
   function editAccount(id) {
     const a = acc(id); draft = { acc: id };
-    let h = '<h2>' + esc(a.name) + '</h2><label class="f">الاسم</label><input id="aName" value="' + esc(a.name) + '">';
-    if (a.type !== 'cash') h += '<label class="f">البنك (علشان التطبيق يعرف رسايله من الخط الساخن)</label><select id="aBank">' +
-      [['', 'مش محدد'], ['CIB', 'البنك التجاري الدولي'], ['NBE', 'البنك الأهلي'], ['BM', 'بنك مصر']].map(b => '<option value="' + b[0] + '"' + ((a.bank || '') === b[0] ? ' selected' : '') + '>' + b[1] + '</option>').join('') + '</select>';
-    if (a.type === 'bank') h += '<label class="f">آخر ٤ أرقام من الحساب (لو أكتر من رقم افصل بفاصلة)</label><input id="aDigits" inputmode="numeric" class="ltr" value="' + esc(a.digits.join(', ')) + '">' +
-      '<label class="f">آخر ٤ أرقام من كارت الخصم المربوط بالحساب</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">';
-    if (a.type === 'card') h += '<label class="f">آخر ٤ أرقام من الكارت</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">' +
-      '<label class="f">الحد الائتماني</label><input id="aLimit" inputmode="decimal" value="' + esc(a.limit) + '"><label class="f">ميعاد السداد الجاي</label><input id="aDue" type="date" value="' + esc(a.dueDate || '') + '">';
-    if (a.type !== 'card') h += '<label class="f">الرصيد الافتتاحي</label><input id="aOpen" inputmode="decimal" value="' + esc(a.opening) + '">';
-    else h += '<label class="f">المستخدم من الكارت يوم البداية</label><input id="aOpen" inputmode="decimal" value="' + esc(-a.opening) + '">';
-    h += '<div class="btns"><button class="btn-main" data-action="saveAccount">حفظ</button><button data-action="closeSheet">إلغاء</button></div>';
-    if (a.type !== 'cash') h += '<button class="btn-block" data-action="adjustBalance">صحّح الرصيد الحالي</button>';
+    let h = '<h2>' + esc(accLabel(a)) + '</h2><label class="f">' + L('الاسم', 'Name') + '</label><input id="aName" value="' + esc(accLabel(a)) + '">';
+    if (a.type !== 'cash') h += '<label class="f">' + L('البنك (علشان التطبيق يعرف رسايله من الخط الساخن)', 'Bank (so the app can recognise its messages)') + '</label><select id="aBank">' +
+      [['', L('مش محدد', 'not set')], ['CIB', L('البنك التجاري الدولي', 'CIB')], ['NBE', L('البنك الأهلي', 'National Bank of Egypt')], ['BM', L('بنك مصر', 'Banque Misr')]].map(b => '<option value="' + b[0] + '"' + ((a.bank || '') === b[0] ? ' selected' : '') + '>' + b[1] + '</option>').join('') + '</select>';
+    if (a.type === 'bank') h += '<label class="f">' + L('آخر ٤ أرقام من الحساب (لو أكتر من رقم افصل بفاصلة)', 'Last 4 digits of the account (comma-separate more than one)') + '</label><input id="aDigits" inputmode="numeric" class="ltr" value="' + esc(a.digits.join(', ')) + '">' +
+      '<label class="f">' + L('آخر ٤ أرقام من كارت الخصم المربوط بالحساب', 'Last 4 digits of the debit card linked to the account') + '</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">';
+    if (a.type === 'card') h += '<label class="f">' + L('آخر ٤ أرقام من الكارت', 'Last 4 digits of the card') + '</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">' +
+      '<label class="f">' + L('الحد الائتماني', 'Credit limit') + '</label><input id="aLimit" inputmode="decimal" value="' + esc(a.limit) + '">' +
+      '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف', 'Statement (cut-off) day') + '</label><input id="aStmt" inputmode="numeric" placeholder="1-31" value="' + esc(a.statementDay || '') + '"></div><div><label class="f">' + L('يوم السداد', 'Payment due day') + '</label><input id="aDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(a.dueDay || '') + '"></div></div>';
+    if (a.type !== 'card') h += '<label class="f">' + L('الرصيد الافتتاحي', 'Opening balance') + '</label><input id="aOpen" inputmode="decimal" value="' + esc(a.opening) + '">';
+    else h += '<label class="f">' + L('المستخدم من الكارت يوم البداية', 'Used on the card at the start') + '</label><input id="aOpen" inputmode="decimal" value="' + esc(-a.opening) + '"><p class="muted small">' + L('الرقم ده فيه كل المشتريات القديمة والأقساط الجاية، فمتسجلهمش تاني.', 'This number already includes all past purchases and future instalments, so do not record them again.') + '</p>';
+    h += '<div class="btns"><button class="btn-main" data-action="saveAccount">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
+    if (a.type !== 'cash') h += '<button class="btn-block" data-action="adjustBalance">' + L('صحّح الرصيد الحالي', 'Correct the current balance') + '</button>';
     openSheet(h);
   }
   function splitDigits(s) { return C.normDigits(s || '').split(/[,،\s]+/).map(x => x.replace(/\D/g, '')).filter(x => x.length >= 3).map(x => x.slice(-4)); }
   function saveAccount() {
     const a = acc(draft.acc);
-    const name = $('#aName').value.trim(); if (name) a.name = name;
+    const name = $('#aName').value.trim(); if (name && name !== accLabel(a)) a.name = name;
     if ($('#aBank')) a.bank = $('#aBank').value || null;
     if ($('#aDigits')) a.digits = splitDigits($('#aDigits').value);
     if ($('#aCard')) a.cardDigits = splitDigits($('#aCard').value);
     if ($('#aLimit')) { const l = C.toNum(C.normDigits($('#aLimit').value)); if (isFinite(l)) a.limit = l; }
-    if ($('#aDue')) a.dueDate = $('#aDue').value || null;
+    if ($('#aStmt')) { a.statementDay = dayOrNull($('#aStmt').value); a.dueDay = dayOrNull($('#aDueDay').value); fillCardDueDate(a); }
     const o = C.toNum(C.normDigits($('#aOpen').value)); if (isFinite(o)) a.opening = a.type === 'card' ? -C.round2(o) : C.round2(o);
-    save(); closeSheet(); render(); toast('اتحفظ');
+    save(); closeSheet(); render(); toast(L('اتحفظ', 'Saved'));
   }
   function adjustBalance() {
     const a = acc(draft.acc);
     const curBal = C.balances(S)[a.id];
     draft = { adjAcc: a.id };
-    openSheet('<h2>صحّح رصيد ' + esc(a.name) + '</h2><p class="muted small">التطبيق حاسب ' + (a.type === 'card' ? 'المديونية ' + fmt(-curBal) : 'الرصيد ' + fmt(curBal)) + '. اكتب الرقم الصح من البنك، والفرق بيتسجل تصحيح مش مصروف.</p>' +
-      '<input id="adjVal" inputmode="decimal" placeholder="' + (a.type === 'card' ? 'المديونية الحالية' : 'الرصيد الحالي') + '"><div class="btns"><button class="btn-main" data-action="saveAdjust">حفظ</button><button data-action="closeSheet">إلغاء</button></div>');
+    openSheet('<h2>' + L('صحّح رصيد ', 'Correct the balance of ') + esc(accLabel(a)) + '</h2><p class="muted small">' + L('التطبيق حاسب ', 'The app shows ') + (a.type === 'card' ? L('المديونية ', 'debt ') + fmt(-curBal) : L('الرصيد ', 'balance ') + fmt(curBal)) + L('. اكتب الرقم الصح من البنك، والفرق بيتسجل تصحيح مش مصروف.', '. Enter the right number from the bank; the difference is recorded as a correction, not an expense.') + '</p>' +
+      '<input id="adjVal" inputmode="decimal" placeholder="' + (a.type === 'card' ? L('المديونية الحالية', 'Current debt') : L('الرصيد الحالي', 'Current balance')) + '"><div class="btns"><button class="btn-main" data-action="saveAdjust">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
   }
   function saveAdjust() {
     const a = acc(draft.adjAcc);
-    let v = C.toNum(C.normDigits($('#adjVal').value)); if (!isFinite(v)) { toast('اكتب الرقم'); return; }
+    let v = C.toNum(C.normDigits($('#adjVal').value)); if (!isFinite(v)) { toast(L('اكتب الرقم', 'Enter the number')); return; }
     if (a.type === 'card') v = -v;
     const diff = C.round2(v - C.balances(S)[a.id]);
-    if (Math.abs(diff) > 0.001) addTx({ type: 'adjust', amount: diff, accountId: a.id, date: nowKey(), note: 'تصحيح رصيد', source: 'manual' });
-    save(); closeSheet(); render(); toast('اتصحح');
+    if (Math.abs(diff) > 0.001) addTx({ type: 'adjust', amount: diff, accountId: a.id, date: nowKey(), note: L('تصحيح رصيد', 'Balance correction'), source: 'manual' });
+    save(); closeSheet(); render(); toast(L('اتصحح', 'Corrected'));
   }
 
   // ---------- fixed & categories ----------
   function editFixed(id) {
     const f = S.fixed.find(x => x.id === id) || { id: '', name: '', amount: '', cat: 'bills', day: null, accountId: null, keywords: [] };
     draft = { fixed: f };
-    openSheet('<h2>' + (f.id ? 'تعديل مصروف ثابت' : 'مصروف ثابت جديد') + '</h2><label class="f">الاسم</label><input id="xName" value="' + esc(f.name) + '">' +
-      '<div class="grid2"><div><label class="f">المبلغ التقريبي</label><input id="xAmount" inputmode="decimal" value="' + esc(f.amount) + '"></div><div><label class="f">يوم التذكير في الشهر</label><input id="xDay" inputmode="numeric" value="' + esc(f.day || '') + '" placeholder="من غير"></div></div>' +
-      '<label class="f">مصاريف تحويل عملة لو بيتدفع بالدولار</label><input id="xFee" inputmode="decimal" value="' + esc(f.fee || '') + '" placeholder="0">' +
-      '<label class="f">البند</label><select id="xCat">' + S.categories.map(c => '<option value="' + c.id + '"' + (c.id === f.cat ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>' +
-      '<label class="f">كلمات تربط الرسالة بيه (افصل بفاصلة)</label><input id="xKw" value="' + esc((f.keywords || []).join('، ')) + '">' +
-      '<div class="btns"><button class="btn-main" data-action="saveFixed">حفظ</button><button data-action="closeSheet">إلغاء</button></div>' + (f.id ? '<button class="btn-red btn-block" data-action="deleteFixed">مسح</button>' : ''));
+    openSheet('<h2>' + (f.id ? L('تعديل مصروف ثابت', 'Edit fixed expense') : L('مصروف ثابت جديد', 'New fixed expense')) + '</h2><label class="f">' + L('الاسم', 'Name') + '</label><input id="xName" value="' + esc(f.name) + '">' +
+      '<div class="grid2"><div><label class="f">' + L('المبلغ التقريبي', 'Approximate amount') + '</label><input id="xAmount" inputmode="decimal" value="' + esc(f.amount) + '"></div><div><label class="f">' + L('يوم التذكير في الشهر', 'Reminder day of the month') + '</label><input id="xDay" inputmode="numeric" value="' + esc(f.day || '') + '" placeholder="' + L('من غير', 'none') + '"></div></div>' +
+      '<label class="f">' + L('مصاريف تحويل عملة لو بيتدفع بالدولار', 'Currency conversion fee if paid in dollars') + '</label><input id="xFee" inputmode="decimal" value="' + esc(f.fee || '') + '" placeholder="0">' +
+      '<label class="f">' + L('البند', 'Category') + '</label><select id="xCat">' + S.categories.map(c => '<option value="' + c.id + '"' + (c.id === f.cat ? ' selected' : '') + '>' + esc(catName(c)) + '</option>').join('') + '</select>' +
+      '<label class="f">' + L('كلمات تربط الرسالة بيه (افصل بفاصلة)', 'Words that link a message to it (comma-separated)') + '</label><input id="xKw" value="' + esc((f.keywords || []).join(', ')) + '">' +
+      '<div class="btns"><button class="btn-main" data-action="saveFixed">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>' + (f.id ? '<button class="btn-red btn-block" data-action="deleteFixed">' + L('مسح', 'Delete') + '</button>' : ''));
   }
   function saveFixed() {
     const f = Object.assign({}, draft.fixed);
     f.name = $('#xName').value.trim(); f.amount = C.toNum(C.normDigits($('#xAmount').value)) || 0; f.fee = C.toNum(C.normDigits($('#xFee').value)) || 0;
     const day = parseInt(C.normDigits($('#xDay').value), 10); f.day = day >= 1 && day <= 31 ? day : null;
     f.cat = $('#xCat').value; f.keywords = $('#xKw').value.split(/[,،]+/).map(x => x.trim()).filter(Boolean);
-    if (!f.name) { toast('اكتب الاسم'); return; }
+    if (!f.name) { toast(L('اكتب الاسم', 'Enter the name')); return; }
     if (!f.id) { f.id = 'fx_' + C.uid(); S.fixed.push(f); } else S.fixed = S.fixed.map(x => x.id === f.id ? f : x);
     save(); closeSheet(); render();
   }
   async function deleteFixed() {
-    if (!(await ask('أمسح المصروف الثابت ده؟ الحركات اللي اتسجلت هتفضل.', 'امسح', 'لا'))) return;
+    if (!(await ask(L('أمسح المصروف الثابت ده؟ الحركات اللي اتسجلت هتفضل.', 'Delete this fixed expense? Transactions already recorded stay.'), L('امسح', 'Delete'), L('لا', 'No')))) return;
     const id = draft.fixed.id; S.fixed = S.fixed.filter(x => x.id !== id);
     S.txs.forEach(t => { if (t.fixedId === id) t.fixedId = null; });
     save(); closeSheet(); render();
@@ -836,14 +1162,15 @@
   function editCat(id) {
     const c = S.categories.find(x => x.id === id) || { id: '', name: '', type: 'variable', icon: '🏷️' };
     draft = { cat: c };
-    openSheet('<h2>' + (c.id ? 'تعديل البند' : 'بند جديد') + '</h2><label class="f">الاسم</label><input id="cName" value="' + esc(c.name) + '"><label class="f">علامة</label><input id="cIcon" value="' + esc(c.icon) + '">' +
-      '<label class="f">النوع</label><select id="cType"><option value="variable"' + (c.type === 'variable' ? ' selected' : '') + '>متغير</option><option value="fixed"' + (c.type === 'fixed' ? ' selected' : '') + '>ثابت</option></select>' +
-      '<div class="btns"><button class="btn-main" data-action="saveCat">حفظ</button><button data-action="closeSheet">إلغاء</button></div>');
+    openSheet('<h2>' + (c.id ? L('تعديل البند', 'Edit category') : L('بند جديد', 'New category')) + '</h2><label class="f">' + L('الاسم', 'Name') + '</label><input id="cName" value="' + esc(catName(c)) + '"><label class="f">' + L('علامة', 'Symbol') + '</label><input id="cIcon" value="' + esc(c.icon) + '">' +
+      '<label class="f">' + L('النوع', 'Type') + '</label><select id="cType"><option value="variable"' + (c.type === 'variable' ? ' selected' : '') + '>' + L('متغير', 'Variable') + '</option><option value="fixed"' + (c.type === 'fixed' ? ' selected' : '') + '>' + L('ثابت', 'Fixed') + '</option></select>' +
+      '<div class="btns"><button class="btn-main" data-action="saveCat">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
   }
   function saveCat() {
     const c = Object.assign({}, draft.cat);
-    c.name = $('#cName').value.trim(); c.icon = $('#cIcon').value.trim() || '🏷️'; c.type = $('#cType').value;
-    if (!c.name) { toast('اكتب الاسم'); return; }
+    const nm = $('#cName').value.trim(); if (nm && nm !== catName(c)) c.name = nm; else if (!c.name) c.name = nm;
+    c.icon = $('#cIcon').value.trim() || '🏷️'; c.type = $('#cType').value;
+    if (!c.name) { toast(L('اكتب الاسم', 'Enter the name')); return; }
     if (!c.id) { c.id = 'c_' + C.uid(); S.categories.push(c); } else S.categories = S.categories.map(x => x.id === c.id ? c : x);
     save(); closeSheet(); render();
   }
@@ -863,13 +1190,13 @@
   }
   function showCopySheet(filename, content) {
     draft = { copyName: filename };
-    openSheet('<h2>انسخ الملف</h2><p class="muted small">مقدرتش أفتح قائمة المشاركة. انسخ النص ده واحفظه في ملاحظة أو في الملفات باسم <bdi>' + esc(filename) + '</bdi>.</p>' +
-      '<textarea id="copyText" readonly style="min-height:160px;direction:ltr">' + esc(content) + '</textarea><div class="btns"><button class="btn-main" data-action="copyNow">انسخ</button><button data-action="closeSheet">إغلاق</button></div>');
+    openSheet('<h2>' + L('انسخ الملف', 'Copy the file') + '</h2><p class="muted small">' + L('مقدرتش أفتح قائمة المشاركة. انسخ النص ده واحفظه في ملاحظة أو في الملفات باسم ', 'I could not open the share sheet. Copy this text and save it in a note or in Files as ') + '<bdi>' + esc(filename) + '</bdi>.</p>' +
+      '<textarea id="copyText" readonly style="min-height:160px;direction:ltr">' + esc(content) + '</textarea><div class="btns"><button class="btn-main" data-action="copyNow">' + L('انسخ', 'Copy') + '</button><button data-action="closeSheet">' + L('إغلاق', 'Close') + '</button></div>');
   }
   async function backup() {
     const data = JSON.stringify(Object.assign({}, S, { exportedAt: nowKey() }), null, 1);
     const ok = await shareOrDownload('masarefy-backup-' + today() + '.json', data, 'application/json');
-    if (ok) { S.settings.lastBackup = nowKey(); save(); render(); toast('اتعملت النسخة. احفظها في الملفات.'); }
+    if (ok) { S.settings.lastBackup = nowKey(); save(); render(); toast(L('اتعملت النسخة. احفظها في الملفات.', 'Backup made. Save it in Files.')); }
   }
   function readText(file) {
     if (file.text) return file.text();
@@ -880,35 +1207,35 @@
     const file = e.target.files[0]; if (!file) return;
     try {
       const obj = JSON.parse(await readText(file));
-      if (!C.validateBackup(obj)) { toast('الملف ده مش نسخة من التطبيق'); return; }
-      if (!(await ask('أرجّع النسخة دي؟ البيانات الحالية هتتمسح وتتبدل بيها (' + obj.txs.length + ' حركة).', 'رجّعها', 'لا'))) return;
-      delete obj.exportedAt; S = C.migrate(obj); save(); render(); toast('رجعت النسخة');
-    } catch (err) { toast('مقدرتش أقرا الملف'); }
+      if (!C.validateBackup(obj)) { toast(L('الملف ده مش نسخة من التطبيق', 'This file is not a backup of the app')); return; }
+      if (!(await ask(L('أرجّع النسخة دي؟ البيانات الحالية هتتمسح وتتبدل بيها (' + obj.txs.length + ' حركة).', 'Restore this backup? Current data will be erased and replaced by it (' + obj.txs.length + ' transactions).'), L('رجّعها', 'Restore'), L('لا', 'No')))) return;
+      delete obj.exportedAt; S = C.migrate(obj); save(); applyLang(); applyTheme(); renderTabs(); render(); toast(L('رجعت النسخة', 'Backup restored'));
+    } catch (err) { toast(L('مقدرتش أقرا الملف', 'Could not read the file')); }
   }
   async function onSetupFile(e) {
     const file = e.target.files[0]; if (!file) return;
     let obj;
-    try { obj = JSON.parse(await readText(file)); } catch (err) { toast('مقدرتش أقرا الملف'); return; }
-    if (C.validateBackup(obj)) { toast('ده ملف نسخة احتياطية، رجّعه من زرار رجّع نسخة'); return; }
-    if (!C.validateSetup(obj)) { toast('الملف ده مش ملف بيانات التطبيق'); return; }
+    try { obj = JSON.parse(await readText(file)); } catch (err) { toast(L('مقدرتش أقرا الملف', 'Could not read the file')); return; }
+    if (C.validateBackup(obj)) { toast(L('ده ملف نسخة احتياطية، رجّعه من زرار رجّع نسخة', 'This is a backup file, restore it with the Restore button')); return; }
+    if (!C.validateSetup(obj)) { toast(L('الملف ده مش ملف بيانات التطبيق', 'This is not an app data file')); return; }
     const parts = [];
-    if ((obj.accounts || []).length) parts.push(obj.accounts.length + ' حساب');
-    if ((obj.instalments || []).length) parts.push(obj.instalments.length + ' قسط');
-    if ((obj.fixed || []).length) parts.push(obj.fixed.length + ' مصروف ثابت');
-    if (!(await ask('أضيف من الملف ' + (parts.join(' و') || 'البيانات') + '؟ لو فتحته قبل كده، مفيش حاجة هتتكرر.', 'ضيفها', 'لا'))) return;
+    if ((obj.accounts || []).length) parts.push(obj.accounts.length + L(' حساب', ' accounts'));
+    if ((obj.instalments || []).length) parts.push(obj.instalments.length + L(' قسط', ' instalments'));
+    if ((obj.fixed || []).length) parts.push(obj.fixed.length + L(' مصروف ثابت', ' fixed expenses'));
+    if (!(await ask(L('أضيف من الملف ' + (parts.join(' و') || 'البيانات') + '؟ لو فتحته قبل كده، مفيش حاجة هتتكرر.', 'Add ' + (parts.join(', ') || 'the data') + ' from the file? If you opened it before, nothing will be duplicated.'), L('ضيفها', 'Add'), L('لا', 'No')))) return;
     const setupOpen = sheetOpen() && !!$('#sName');
     const r = C.applySetup(S, obj);
-    if (!r) { toast('الملف ده مش ملف بيانات التطبيق'); return; }
+    if (!r) { toast(L('الملف ده مش ملف بيانات التطبيق', 'This is not an app data file')); return; }
     save();
     if (setupOpen) openSetup(); else render();
-    toast('اتضافت بياناتك: ' + r.instalments + ' قسط و' + r.fixed + ' مصروف ثابت');
+    toast(L('اتضافت بياناتك: ' + r.instalments + ' قسط و' + r.fixed + ' مصروف ثابت', 'Your data was added: ' + r.instalments + ' instalments and ' + r.fixed + ' fixed expenses'));
   }
   function exportCSV() {
     const ym = view === 'report' ? month : C.ymOf(today());
     shareOrDownload('masarefy-' + ym + '.csv', C.monthCSV(S, ym, today()), 'text/csv');
   }
 
-  // ---------- PIN ----------
+  // ---------- PIN and Face ID ----------
   async function hashPin(pin, salt) {
     const s = salt + ':' + pin;
     if (window.crypto && crypto.subtle) {
@@ -919,57 +1246,91 @@
   }
   function setPin() {
     draft = {};
-    openSheet('<h2>الرقم السري</h2><label class="f">رقم من ٤ أرقام أو أكتر</label><input id="pin1" type="password" inputmode="numeric" autocomplete="off"><label class="f">اكتبه تاني</label><input id="pin2" type="password" inputmode="numeric" autocomplete="off">' +
-      '<p class="muted small">لو نسيته، مفيش طريقة ترجعه غير إنك تمسح بيانات التطبيق وترجّع نسخة احتياطية.</p><div class="btns"><button class="btn-main" data-action="savePin">حفظ</button><button data-action="closeSheet">إلغاء</button></div>');
+    openSheet('<h2>' + L('الرقم السري', 'PIN') + '</h2><label class="f">' + L('رقم من ٤ أرقام أو أكتر', '4 digits or more') + '</label><input id="pin1" type="password" inputmode="numeric" autocomplete="off"><label class="f">' + L('اكتبه تاني', 'Enter it again') + '</label><input id="pin2" type="password" inputmode="numeric" autocomplete="off">' +
+      '<p class="muted small">' + L('لو نسيته، مفيش طريقة ترجعه غير إنك تمسح بيانات التطبيق وترجّع نسخة احتياطية.', 'If you forget it, the only way back is to erase the app data and restore a backup.') + '</p><div class="btns"><button class="btn-main" data-action="savePin">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
   }
   async function savePin() {
     const a = C.normDigits($('#pin1').value), b = C.normDigits($('#pin2').value);
-    if (!/^\d{4,}$/.test(a)) { toast('الرقم لازم ٤ أرقام أو أكتر'); return; }
-    if (a !== b) { toast('الرقمين مش زي بعض'); return; }
+    if (!/^\d{4,}$/.test(a)) { toast(L('الرقم لازم ٤ أرقام أو أكتر', 'The PIN needs 4 digits or more')); return; }
+    if (a !== b) { toast(L('الرقمين مش زي بعض', 'The two PINs do not match')); return; }
     S.settings.pinSalt = C.uid(); S.settings.pinHash = await hashPin(a, S.settings.pinSalt);
-    save(); closeSheet(); render(); toast('القفل اشتغل');
+    save(); closeSheet(); render(); toast(L('القفل اشتغل', 'Lock is on'));
   }
   async function removePin() {
-    if (!(await ask('أشيل القفل؟', 'شيله', 'لا'))) return;
-    S.settings.pinHash = null; S.settings.pinSalt = null; save(); render();
+    if (!(await ask(L('أشيل القفل؟ ده هيشيل Face ID كمان.', 'Remove the lock? This removes Face ID too.'), L('شيله', 'Remove'), L('لا', 'No')))) return;
+    S.settings.pinHash = null; S.settings.pinSalt = null; S.settings.faceId = null; save(); render();
+  }
+  // Face ID through WebAuthn: a passkey stored on the device, no server. It only unlocks the screen; the PIN always works as backup.
+  function b64u(buf) { let s = ''; new Uint8Array(buf).forEach(b => { s += String.fromCharCode(b); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function unb64u(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const bin = atob(s); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  async function addFace() {
+    try {
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Masarefy', id: location.hostname },
+        user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'masarefy', displayName: 'Masarefy' },
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, attestation: 'none', timeout: 60000 } });
+      if (!cred) throw new Error('none');
+      S.settings.faceId = { credId: b64u(cred.rawId) }; save(); render(); toast(L('Face ID اشتغل. الرقم السري لسه شغال كاحتياطي.', 'Face ID is on. The PIN still works as a backup.'));
+    } catch (e) { toast(L('مقدرتش أشغّل Face ID. الرقم السري لسه شغال.', 'Could not turn on Face ID. The PIN still works.')); }
+  }
+  async function faceVerify() {
+    if (!S.settings.faceId || !navigator.credentials) return false;
+    try {
+      const a = await navigator.credentials.get({ publicKey: { challenge: crypto.getRandomValues(new Uint8Array(32)), rpId: location.hostname,
+        allowCredentials: [{ type: 'public-key', id: unb64u(S.settings.faceId.credId) }], userVerification: 'required', timeout: 60000 } });
+      return !!a;
+    } catch (e) { return false; }
   }
   function showLock() {
     const el = $('#lock');
-    el.innerHTML = '<div style="font-size:40px">🔒</div><b>مصاريفي</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off" aria-label="الرقم السري"><button class="btn-main" id="pinGo">افتح</button><div class="muted small" id="pinMsg"></div>';
+    const face = !!S.settings.faceId;
+    el.innerHTML = ic('lock') + '<b>' + L('مصاريفي', 'Masarefy') + '</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off" aria-label="' + L('الرقم السري', 'PIN') + '"><button class="btn-main" id="pinGo">' + L('افتح', 'Unlock') + '</button>' +
+      (face ? '<button id="faceGo">' + ic('faceid', 'sm') + ' ' + L('افتح بـ Face ID', 'Unlock with Face ID') + '</button>' : '') + '<div class="muted small" id="pinMsg"></div>';
     el.hidden = false;
+    const unlock = () => { el.hidden = true; el.innerHTML = ''; };
     const go = async () => {
       const h = await hashPin(C.normDigits($('#pinIn').value), S.settings.pinSalt);
-      if (h === S.settings.pinHash) { el.hidden = true; el.innerHTML = ''; }
-      else { $('#pinMsg').textContent = 'الرقم غلط'; $('#pinIn').value = ''; }
+      if (h === S.settings.pinHash) unlock();
+      else { $('#pinMsg').textContent = L('الرقم غلط', 'Wrong PIN'); $('#pinIn').value = ''; }
     };
     $('#pinGo').onclick = go;
     $('#pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    if (face) {
+      const tryFace = async silent => {
+        if (await faceVerify()) unlock();
+        else if (!silent && $('#pinMsg')) $('#pinMsg').textContent = L('Face ID مشتغلش، اكتب الرقم السري.', 'Face ID did not work, type your PIN.');
+      };
+      $('#faceGo').onclick = () => tryFace(false);
+    }
     setTimeout(() => $('#pinIn') && $('#pinIn').focus(), 100);
   }
 
   // ---------- events ----------
+  function goView(v) { view = v; pendingQuick = null; render(); window.scrollTo(0, 0); }
   const actions = {
     homeTipDone: () => { S.settings.homeTipDone = true; save(); render(); },
-    skipDup: () => { closeSheet(); toast('تمام، متسجلتش'); },
+    skipDup: () => { closeSheet(); toast(L('تمام، متسجلتش', 'OK, not recorded')); },
     copyNow: async () => {
       const ta = $('#copyText'); let ok = false;
       try { await navigator.clipboard.writeText(ta.value); ok = true; } catch (e) { ta.removeAttribute('readonly'); ta.select(); try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } }
       if (ok && /backup/.test(draft.copyName || '')) { S.settings.lastBackup = nowKey(); save(); }
-      toast(ok ? 'اتنسخ' : 'علّم على النص وانسخه بإيدك');
+      toast(ok ? L('اتنسخ', 'Copied') : L('علّم على النص وانسخه بإيدك', 'Select the text and copy it by hand'));
     },
-    tab: el => { view = el.dataset.tab; if (view === 'txs' || view === 'report') month = month || C.ymOf(today()); pendingQuick = null; render(); window.scrollTo(0, 0); },
+    tab: el => { txCatFilter = null; txQuery = ''; view = el.dataset.tab; if (view === 'txs' || view === 'report') month = month || C.ymOf(today()); pendingQuick = null; render(); window.scrollTo(0, 0); },
     closeSheet: () => closeSheet(),
-    heroReport: () => { month = C.ymOf(today()); view = 'report'; pendingQuick = null; render(); window.scrollTo(0, 0); },
-    openAdd: () => { openAdd(); const q = $('#quick'); if (q) { try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); } } },
+    heroReport: () => { month = C.ymOf(today()); goView('report'); },
+    openPay: () => goView('pay'),
+    openAdd: () => { openAdd(); const q = $('#quick'); if (q && !$('.qb-row')) { try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); } } },
     openPaste, clipPaste: () => clipPaste(), parseSMS: () => parseSMSFlow(), applyStatement,
     manual: () => openEntry(newDraft()),
     withdraw: () => { pendingQuick = { type: 'withdraw', amount: null }; openWithdrawSheet(); },
     zeroCash: async () => {
       const cash = C.balances(S).cash;
       if (!(cash > 0)) return;
-      if (!(await ask('أسجل ' + fmt(cash) + ' الباقيين على بند متنوعات وأصفّر الكاش؟', 'صفّر', 'لا'))) return;
-      const tx = addTx({ type: 'expense', amount: cash, accountId: 'cash', cat: 'misc', note: 'باقي الكاش', merchant: '', date: nowKey(), source: 'quick' });
-      save(); render(); toast('الكاش بقى صفر', 'تراجع', () => { removeTx(tx.id); save(); render(); });
+      if (!(await ask(L('أسجل ' + fmt(cash) + ' الباقيين على بند متنوعات وأصفّر الكاش؟', 'Record the remaining ' + fmt(cash) + ' under Miscellaneous and zero the cash?'), L('صفّر', 'Zero it'), L('لا', 'No')))) return;
+      const tx = addTx({ type: 'expense', amount: cash, accountId: 'cash', cat: 'misc', note: L('باقي الكاش', 'Leftover cash'), merchant: '', date: nowKey(), source: 'quick' });
+      save(); render(); toast(L('الكاش بقى صفر', 'Cash is now zero'), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
     },
     quickAcc: el => {
       const p = pendingQuick; if (!p) return;
@@ -984,59 +1345,109 @@
     },
     quickMore: () => { if (pendingQuick) { pendingQuick.showAll = true; refreshQuick(); } },
     quickCancel: () => { pendingQuick = null; refreshQuick(); },
-    showAccount: el => { txAccountFilter = el.dataset.id; month = C.ymOf(today()); view = 'txs'; render(); window.scrollTo(0, 0); },
+    qbLog: () => { const b = draft && quickBtn(draft.qbKey); if (b) logQuickButton(b, C.toNum(C.normDigits($('#qbAmount').value))); },
+    qbHide: () => {
+      const key = draft && draft.qbKey; if (!key) return;
+      S.settings.hiddenQuick = (S.settings.hiddenQuick || []).concat([key]); save(); closeSheet();
+      toast(L('اتخفى الزرار. ترجّعه من الإعدادات.', 'Button hidden. Bring it back from Settings.'), L('تراجع', 'Undo'), () => { S.settings.hiddenQuick = S.settings.hiddenQuick.filter(k => k !== key); save(); });
+    },
+    unhideQuick: () => { S.settings.hiddenQuick = []; save(); render(); toast(L('رجعت الأزرار', 'Buttons restored')); },
+    showAccount: el => { txAccountFilter = el.dataset.id; txCatFilter = null; txQuery = ''; txMode = 'list'; month = C.ymOf(today()); goView('txs'); },
     editTx: el => editTx(el.dataset.id),
     setType: el => setType(el.dataset.id),
     setIncome: el => { readEntry(); draft.incomeKind = el.dataset.id; openEntry(draft); },
     setCat: el => {
-      readEntry(); draft.cat = el.dataset.id; if (draft.cat !== 'car') draft.sub = null;
+      readEntry(); draft.cat = el.dataset.id; draft.catWarn = false; if (draft.cat !== 'car') draft.sub = null;
       if (draft.type === 'expense' && !draft.editingId) { const f = C.suggestFixed(S, draft); if (f) draft.fixedId = f; }
       const y = $('#sheet').scrollTop; openEntry(draft); $('#sheet').scrollTop = y;
     },
     setSub: el => { readEntry(); draft.sub = el.dataset.id; const y = $('#sheet').scrollTop; openEntry(draft); $('#sheet').scrollTop = y; },
     saveEntry: () => saveEntry(), deleteTx: () => deleteTx(), skipPaired,
     toInstalment: () => { readEntry(); const t = S.txs.find(x => x.id === draft.editingId); if (t) openInst(null, t); },
-    payCard: () => openEntry(newDraft({ type: 'transfer', accountId: S.settings.withdrawAccount || 'bank1', toAccountId: 'card', note: 'سداد الكارت' })),
+    payCard: () => openPayCard(), confirmPayCard,
     newInst: () => openInst(null), editInst: el => openInst(S.instalments.find(x => x.id === el.dataset.id)), saveInst, deleteInst: () => deleteInst(),
-    monthPrev: () => { month = C.addMonths(month, -1); render(); },
-    monthNext: () => { const n = C.addMonths(month, 1); if (n <= C.ymOf(today())) { month = n; render(); } },
+    monthPrev: () => { month = C.addMonths(month, -1); calSel = null; render(); },
+    monthNext: () => { const n = C.addMonths(month, 1); if (n <= C.ymOf(today())) { month = n; calSel = null; render(); } },
+    txMode: el => { txMode = el.dataset.id; txQuery = ''; render(); },
+    calDay: el => { calSel = el.dataset.id; render(); },
+    catTxs: el => { txCatFilter = el.dataset.id; txQuery = ''; txMode = 'list'; if (view !== 'report') month = C.ymOf(today()); goView('txs'); },
+    clearCat: () => { txCatFilter = null; render(); },
+    trendCat: el => { trendCat = el.dataset.id; render(); },
     openSetup, saveSetup, editAccount: el => editAccount(el.dataset.id), saveAccount, adjustBalance, saveAdjust,
     saveGeneral: () => {
       S.settings.namePrefix = $('#setName').value.trim();
       S.settings.quickAccount = $('#setQuick').value;
       if ($('#setStart').value) S.trackingStart = $('#setStart').value;
-      save(); render(); toast('اتحفظ');
+      save(); render(); toast(L('اتحفظ', 'Saved'));
     },
+    setTheme: el => { S.settings.theme = el.dataset.id; save(); applyTheme(); render(); },
+    setAccent: el => { S.settings.accent = el.dataset.id; save(); applyTheme(); render(); },
+    setLang: el => { S.settings.lang = el.dataset.id === 'en' ? 'en' : 'ar'; save(); applyLang(); renderTabs(); render(); },
+    saveGoal: () => {
+      const amount = C.toNum(C.normDigits($('#gAmount').value));
+      if (!(amount > 0)) { toast(L('اكتب المبلغ المطلوب', 'Enter the target amount')); return; }
+      const accounts = $$('[data-gacc]').filter(x => x.checked).map(x => x.dataset.gacc);
+      S.settings.goal = { amount: C.round2(amount), date: $('#gDate').value || null, accounts };
+      save(); render(); toast(accounts.length ? L('اتحفظ الهدف', 'Goal saved') : L('اتحفظ الهدف. اختار حساب واحد على الأقل علشان يتحسب التقدم.', 'Goal saved. Choose at least one account so progress can be counted.'));
+    },
+    clearGoal: async () => { if (await ask(L('أمسح هدف الادخار؟', 'Remove the savings goal?'), L('امسح', 'Remove'), L('لا', 'No'))) { S.settings.goal = null; save(); render(); } },
     editFixed: el => editFixed(el.dataset.id), saveFixed, deleteFixed: () => deleteFixed(), payFixed: el => payFixed(el.dataset.id),
     editCat: el => editCat(el.dataset.id), saveCat,
     delWord: el => { delete S.words[el.dataset.id]; save(); render(); },
     delMerchant: el => { delete S.merchants[el.dataset.id]; save(); render(); },
     backup: () => backup(), restore, exportCSV, importSetup: () => { const f = $('#setupFile'); if (f) { f.value = ''; f.click(); } },
     setPin, savePin: () => savePin(), removePin: () => removePin(),
+    addFace: () => addFace(), removeFace: () => { S.settings.faceId = null; save(); render(); toast(L('اتشال Face ID', 'Face ID removed')); },
     resetAll: async () => {
-      if (!(await ask('أمسح كل البيانات؟ مفيش رجوع غير من نسخة احتياطية.', 'امسح كله', 'لا'))) return;
-      if (!(await ask('متأكد؟ كل الحركات والإعدادات هتتمسح.', 'أيوه، امسح', 'لا'))) return;
-      S = C.defaultState(); save(); view = 'home'; render();
+      if (!(await ask(L('أمسح كل البيانات؟ مفيش رجوع غير من نسخة احتياطية.', 'Erase all data? There is no way back except a backup.'), L('امسح كله', 'Erase all'), L('لا', 'No')))) return;
+      if (!(await ask(L('متأكد؟ كل الحركات والإعدادات هتتمسح.', 'Are you sure? All transactions and settings will be erased.'), L('أيوه، امسح', 'Yes, erase'), L('لا', 'No')))) return;
+      S = C.defaultState(); save(); applyLang(); applyTheme(); renderTabs(); view = 'home'; render();
     }
   };
   function openWithdrawSheet() {
     draft = {};
-    openSheet('<h2>سحبت فلوس</h2><label class="f">المبلغ</label><input id="wAmount" inputmode="decimal" placeholder="500"><label class="f">من حساب</label><select id="wFrom">' +
-      accOptions(S.settings.withdrawAccount || 'bank1', a => a.type === 'bank') + '</select><div class="btns"><button class="btn-main" data-action="saveWithdraw">سجّل</button><button data-action="closeSheet">إلغاء</button></div>');
+    openSheet('<h2>' + L('سحبت فلوس', 'I withdrew cash') + '</h2><label class="f">' + L('المبلغ', 'Amount') + '</label><input id="wAmount" inputmode="decimal" placeholder="500"><label class="f">' + L('من حساب', 'From account') + '</label><select id="wFrom">' +
+      accOptions(S.settings.withdrawAccount || 'bank1', a => a.type === 'bank') + '</select><div class="btns"><button class="btn-main" data-action="saveWithdraw">' + L('سجّل', 'Record') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
   }
   actions.saveWithdraw = () => {
     const v = C.toNum(C.normDigits($('#wAmount').value));
-    if (!(v > 0)) { toast('اكتب المبلغ'); return; }
+    if (!(v > 0)) { toast(L('اكتب المبلغ', 'Enter the amount')); return; }
     const from = $('#wFrom').value; closeSheet(); doWithdraw(from, v);
   };
 
+  // long press on a quick button: change the amount or hide it
+  let lpTimer = null, lpFired = false, lpX = 0, lpY = 0;
+  let lastTouch = 0;
+  function lpStart(e) {
+    if (e.touches) lastTouch = Date.now(); else if (Date.now() - lastTouch < 800) return;
+    lpFired = false; clearTimeout(lpTimer);
+    const el = e.target.closest && e.target.closest('[data-qb]'); if (!el) return;
+    const pt = e.touches ? e.touches[0] : e; lpX = pt.clientX; lpY = pt.clientY;
+    lpTimer = setTimeout(() => { lpFired = true; openQuickAmount(el.dataset.qb); }, 500);
+  }
+  function lpMove(e) { if (!lpTimer) return; const pt = e.touches ? e.touches[0] : e; if (Math.abs(pt.clientX - lpX) > 10 || Math.abs(pt.clientY - lpY) > 10) { clearTimeout(lpTimer); lpTimer = null; } }
+  function lpEnd() { clearTimeout(lpTimer); lpTimer = null; if (lpFired) setTimeout(() => { lpFired = false; }, 400); }
+  document.addEventListener('touchstart', lpStart, { passive: true });
+  document.addEventListener('touchmove', lpMove, { passive: true });
+  document.addEventListener('touchend', lpEnd); document.addEventListener('touchcancel', lpEnd);
+  document.addEventListener('mousedown', lpStart); document.addEventListener('mousemove', lpMove); document.addEventListener('mouseup', lpEnd);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-qb]')) e.preventDefault(); });
+
   document.addEventListener('click', e => {
+    const qb = e.target.closest('[data-qb]');
+    if (qb) {
+      e.preventDefault();
+      if (lpFired) { lpFired = false; return; }
+      const b = quickBtn(qb.dataset.qb); if (b) logQuickButton(b, b.amount);
+      return;
+    }
     const el = e.target.closest('[data-action],[data-tab]');
     if (!el) return;
     const a = el.dataset.action || (el.dataset.tab ? 'tab' : null);
     if (a && actions[a]) { e.preventDefault(); actions[a](el); }
   });
   document.addEventListener('submit', e => { if (e.target.id === 'quickForm') onQuickSubmit(e); });
+  document.addEventListener('input', e => { if (e.target.id === 'txSearch') { txQuery = e.target.value; refreshTxBody(); } });
   document.addEventListener('change', e => {
     if (e.target.id === 'accFilter') { txAccountFilter = e.target.value; render(); }
     if (e.target.id === 'restoreFile') onRestoreFile(e);
@@ -1052,13 +1463,14 @@
 
   // ---------- start ----------
   load();
+  applyLang(); applyTheme(); renderTabs();
   if (C.rollDueDate(acc('card'), today())) save();
   render();
   if (S.settings.pinHash) showLock();
   else if (!S.settings.setupDone && !S.txs.length) openSetup();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     let reloading = false;
-    const offerUpdate = w => toast('في نسخة جديدة من التطبيق', 'حدّث', () => w.postMessage('skipWaiting'), 15000);
+    const offerUpdate = w => toast(L('في نسخة جديدة من التطبيق', 'A new version of the app is ready'), L('حدّث', 'Update'), () => w.postMessage('skipWaiting'), 15000);
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloading) return; reloading = true; location.reload(); });
     navigator.serviceWorker.register('sw.js').then(reg => {
       reg.addEventListener('updatefound', () => {

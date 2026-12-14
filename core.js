@@ -62,10 +62,23 @@
     'هدية': ['gifts'], 'هديه': ['gifts'], 'هدايا': ['gifts'], 'عيدية': ['gifts'], 'عيديه': ['gifts'], 'مساعدة': ['gifts'], 'سلفة': ['gifts'],
     'عمولة': ['fees'], 'عموله': ['fees'], 'رسوم': ['fees'],
     'صدقة': ['charity'], 'صدقه': ['charity'], 'زكاة': ['charity'], 'زكاه': ['charity'], 'تبرع': ['charity'],
-    'متنوعات': ['misc']
+    'متنوعات': ['misc'],
+    // English words (for the English interface)
+    'coffee': ['cafe'], 'tea': ['cafe'], 'latte': ['cafe'], 'cafe': ['cafe'], 'lunch': ['food'], 'dinner': ['food'], 'breakfast': ['food'],
+    'food': ['food'], 'pizza': ['food'], 'burger': ['food'], 'groceries': ['grocery'], 'grocery': ['grocery'], 'supermarket': ['grocery'],
+    'petrol': ['car', 'بنزين'], 'gas': ['car', 'بنزين'], 'fuel': ['car', 'بنزين'], 'parking': ['car', 'كارتة وركنة'],
+    'taxi': ['transport'], 'metro': ['transport'], 'bus': ['transport'], 'electricity': ['bills'], 'internet': ['bills'], 'bill': ['bills'],
+    'rent': ['housing'], 'subscription': ['subs'], 'gym': ['subs'], 'pharmacy': ['health'], 'doctor': ['health'], 'medicine': ['health'],
+    'clothes': ['personal'], 'haircut': ['personal'], 'course': ['edu'], 'book': ['edu'], 'cinema': ['fun'], 'trip': ['fun'],
+    'gift': ['gifts'], 'fees': ['fees'], 'charity': ['charity']
   };
 
   const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const MONTHS_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  let LANG = 'ar';
+  function setLang(l) { LANG = l === 'en' ? 'en' : 'ar'; }
+  function getLang() { return LANG; }
+  function monthName(m) { return (LANG === 'en' ? MONTHS_EN : MONTHS)[m - 1]; } // m 1-12
 
   // ---------- helpers ----------
   function normDigits(s) {
@@ -91,7 +104,7 @@
     m += n; while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; }
     return y + '-' + pad(m);
   }
-  function monthLabel(ym) { const [y, m] = ym.split('-').map(Number); return MONTHS[m - 1] + ' ' + y; }
+  function monthLabel(ym) { const [y, m] = ym.split('-').map(Number); return monthName(m) + ' ' + y; }
   function validDate(y, m, d) { return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m); }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
   function hashText(s) {
@@ -274,7 +287,7 @@
   function startsWithName(name, prefix) {
     if (!name || !prefix) return false;
     const n = normArabic(name);
-    // prefix may hold several first-name spellings: "كريم, KARIM"
+    // prefix may hold several first-name spellings: "Ahmed, أحمد"
     return String(prefix).split(/[,،|]/).some(p => {
       p = normArabic(p);
       if (!p || !n.startsWith(p)) return false;
@@ -284,7 +297,7 @@
   }
 
   // ---------- Quick text ----------
-  const STOP = new Set(['ب', 'في', 'من', 'على', 'علي', 'جنيه', 'جنية', 'ج', 'جم', 'egp', 'le', 'و', 'دفعت', 'صرفت', 'اشتريت', 'ل', 'لل', 'بال', 'كاش', 'نقدي', 'فلوس', 'الكارت', 'بالكارت', 'كريدت', 'بالفيزا', 'فيزا']);
+  const STOP = new Set(['ب', 'في', 'من', 'على', 'علي', 'جنيه', 'جنية', 'ج', 'جم', 'egp', 'le', 'و', 'دفعت', 'صرفت', 'اشتريت', 'ل', 'لل', 'بال', 'كاش', 'نقدي', 'فلوس', 'الكارت', 'بالكارت', 'كريدت', 'بالفيزا', 'فيزا', 'cash', 'card', 'credit', 'paid', 'spent', 'for', 'at', 'on', 'the', 'a', 'with', 'by', 'via']);
   const FILLER = new Set(['مع', 'عند', 'عشان', 'علشان', 'صحابي', 'اصحابي', 'الجديدة', 'الجديد', 'النهارده', 'امبارح', 'حاجة', 'حاجات', 'تاني', 'كمان', 'بتاع', 'بتاعت', 'ده', 'دي', 'اللي', 'انا', 'ماما', 'بابا', 'البيت', 'الشغل']);
   const KW_NORM = {};
   for (const k of Object.keys(KEYWORDS)) KW_NORM[normArabic(k)] = { cat: KEYWORDS[k][0], sub: KEYWORDS[k][1] || null };
@@ -300,11 +313,11 @@
     return null;
   }
   function accountHint(t) {
-    if (/بالكارت|بالفيزا|كريدت|الائتمان|\bcredit\b/i.test(t)) return 'card';
+    if (/بالكارت|بالفيزا|كريدت|الائتمان|\bcredit\b|\bcard\b/i.test(t)) return 'card';
     if (/التجاري|cib/i.test(t)) return 'CIB';
     if (/الأهلي|الاهلي|nbe/i.test(t)) return 'NBE';
     if (/بنك مصر|banque misr|(^|\s)bm(\s|$)/i.test(t)) return 'BM';
-    if (/كاش|نقدي/.test(t)) return 'cash';
+    if (/كاش|نقدي|\bcash\b/i.test(t)) return 'cash';
     return null;
   }
 
@@ -331,13 +344,13 @@
     res.amount = amount;
     const first = normArabic(tokens[0] || '');
     const joined = tokens.join(' ');
-    if (/^(سحبت|سحب|سحبنا)$/.test(first)) res.type = 'withdraw';
-    else if (/(^|\s)(مرتب|المرتب|راتب|الراتب|مرتبي)(\s|$)/.test(joined)) res.type = 'salary';
-    else if (/^(قبضت|جالي|جاتلي|وصلني|استلمت|دخلي|دخل)$/.test(first)) res.type = 'income';
-    else if (/(^|\s)(مرتجع|رجعت|استرجعت|استرجاع|ريفاند)(\s|$)/.test(joined)) res.type = 'refund';
+    if (/^(سحبت|سحب|سحبنا|withdrew|withdraw)$/.test(first)) res.type = 'withdraw';
+    else if (/(^|\s)(مرتب|المرتب|راتب|الراتب|مرتبي|salary)(\s|$)/.test(joined)) res.type = 'salary';
+    else if (/^(قبضت|جالي|جاتلي|وصلني|استلمت|دخلي|دخل|received|got)$/.test(first)) res.type = 'income';
+    else if (/(^|\s)(مرتجع|رجعت|استرجعت|استرجاع|ريفاند|refund)(\s|$)/.test(joined)) res.type = 'refund';
     else res.type = 'expense';
     // label: drop command words, stop words and bank words
-    const drop = /^(سحبت|سحب|سحبنا|قبضت|جالي|جاتلي|وصلني|استلمت|مرتجع|رجعت|استرجعت|استرجاع|ريفاند|من|التجاري|الأهلي|الاهلي|بنك|مصر|cib|nbe)$/i;
+    const drop = /^(سحبت|سحب|سحبنا|قبضت|جالي|جاتلي|وصلني|استلمت|مرتجع|رجعت|استرجعت|استرجاع|ريفاند|من|التجاري|الأهلي|الاهلي|بنك|مصر|cib|nbe|withdrew|withdraw|received|got|refund|from|salary)$/i;
     const labelToks = tokens.filter(x => !drop.test(normArabic(x)) && !STOP.has(normArabic(x)));
     res.label = labelToks.join(' ').trim();
     if (res.type === 'expense' || res.type === 'refund') {
@@ -375,7 +388,8 @@
       app: 'masarefy', version: 1,
       createdAt: dateTimeKey(now),
       trackingStart: dateKey(now),
-      settings: { namePrefix: '', pinHash: null, pinSalt: null, lastBackup: null, quickAccount: 'cash', withdrawAccount: 'bank1', setupDone: false },
+      settings: { namePrefix: '', pinHash: null, pinSalt: null, lastBackup: null, quickAccount: 'cash', withdrawAccount: 'bank1', setupDone: false,
+        lang: 'ar', theme: 'auto', accent: 'violet', hiddenQuick: [], goal: null, faceId: null },
       // generic accounts; personal names, banks, card limit and debt come from the setup file or first-run setup
       accounts: [
         { id: 'bank1', name: 'الحساب البنكي الأول', short: 'Bank 1', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
@@ -383,7 +397,7 @@
         { id: 'bank3', name: 'الحساب البنكي التالت', short: 'Bank 3', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
         { id: 'bank4', name: 'الحساب البنكي الرابع', short: 'Bank 4', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
         { id: 'card', name: 'الكارت الائتماني', short: 'Credit card', bank: null, type: 'card', digits: [], cardDigits: [], opening: 0,
-          limit: null, dueDate: null, minDue: 0, statementTotal: null, statementDate: null, lastStatementNote: '' },
+          limit: null, dueDate: null, minDue: 0, statementTotal: null, statementDate: null, lastStatementNote: '', statementDay: null, dueDay: null },
         { id: 'cash', name: 'محفظة الكاش', short: 'Cash', bank: null, type: 'cash', digits: [], cardDigits: [], opening: 0 }
       ],
       categories: CATEGORIES.map(c => Object.assign({}, c)),
@@ -630,10 +644,224 @@
       const [y, m, d] = a.dueDate.split('-').map(Number);
       const ym = addMonths(y + '-' + pad(m), 1); const [ny, nm] = ym.split('-').map(Number);
       a.dueDate = ym + '-' + pad(Math.min(d, daysInMonth(ny, nm)));
-      a.statementTotal = null; a.minDue = null; a.statementDate = null; a.lastStatementNote = 'لما توصلك رسالة الكشف الجديد الصقها';
+      a.statementTotal = null; a.minDue = null; a.statementDate = null; a.lastStatementNote = '__paste__';
       changed = true;
     }
     return changed;
+  }
+
+  // ---------- card statement cycle ----------
+  function dayIn(ym, d) { const [y, m] = ym.split('-').map(Number); return ym + '-' + pad(Math.min(d, daysInMonth(y, m))); }
+  function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00') - new Date(a + 'T00:00')) / 86400000); }
+  function dayOf(tx) { return String(tx.date).slice(0, 10); }
+  // card purchases minus refunds on the card, for days after "from" up to and including "to"
+  function cardSpendBetween(state, accId, from, to) {
+    let sum = 0;
+    for (const tx of state.txs) {
+      if (tx.accountId !== accId) continue;
+      const d = dayOf(tx);
+      if (d <= from || d > to) continue;
+      if (tx.type === 'expense') sum += round2(tx.amount) + round2(tx.fee || 0);
+      else if (tx.type === 'refund') sum -= round2(tx.amount);
+    }
+    return round2(sum);
+  }
+  function cardInstBetween(state, accId, from, to) {
+    let sum = 0;
+    for (const p of state.instalments || []) {
+      if (p.accountId !== accId) continue;
+      for (const d of instalmentDates(p)) if (d > from && d <= to) sum += p.monthly;
+    }
+    return round2(sum);
+  }
+  function cardPaidBetween(state, accId, from, to) {
+    let sum = 0;
+    for (const tx of state.txs) if (tx.type === 'transfer' && tx.toAccountId === accId) { const d = dayOf(tx); if (d > from && d <= to) sum += round2(tx.amount); }
+    return round2(sum);
+  }
+  // The card knows its statement (cut-off) day and due day.
+  // dueAmount: the statement SMS total if one came for this cycle, else instalments + card purchases in the cycle
+  // (opening debt is never used: it already holds all the future instalments).
+  function cardCycle(state, today, id) {
+    const a = account(state, id || 'card') || state.accounts.find(x => x.type === 'card');
+    if (!a) return null;
+    const sd = parseInt(a.statementDay, 10), dd = parseInt(a.dueDay, 10);
+    if (!(sd >= 1 && sd <= 31) || !(dd >= 1 && dd <= 31)) return { account: a, needSetup: true };
+    const ymT = ymOf(today);
+    let C1 = dayIn(ymT, sd); if (C1 > today) C1 = dayIn(addMonths(ymT, -1), sd);
+    const ymC1 = ymOf(C1);
+    const C0 = dayIn(addMonths(ymC1, -1), sd), C2 = dayIn(addMonths(ymC1, 1), sd);
+    const dueAfter = c => { const ym = ymOf(c); return dayIn(dd > sd ? ym : addMonths(ym, 1), dd); };
+    const D1 = dueAfter(C1);
+    const hasSms = a.statementTotal != null && a.statementDate && a.statementDate >= C1 && a.statementDate < C2;
+    let closedAmount, source;
+    if (hasSms) {
+      let paid = 0;
+      for (const tx of state.txs) if (tx.type === 'transfer' && tx.toAccountId === a.id && dayOf(tx) > C1 && dayOf(tx) <= today) paid += round2(tx.amount);
+      closedAmount = Math.max(0, round2(a.statementTotal - paid)); source = 'sms';
+    } else {
+      const raw = cardSpendBetween(state, a.id, C0, C1) + cardInstBetween(state, a.id, C0, C1) - cardPaidBetween(state, a.id, C1, today);
+      closedAmount = Math.max(0, round2(raw)); source = 'calc';
+    }
+    const base = { account: a, needSetup: false, closeDate: C1, prevClose: C0, nextClose: C2 };
+    const overdue = D1 < today && closedAmount > 0.005 && daysBetween(D1, today) <= 10;
+    if (D1 >= today || overdue) {
+      return Object.assign(base, { closed: true, overdue, dueDate: D1, daysToDue: daysBetween(today, D1), dueAmount: closedAmount, source, estimated: false,
+        unbilled: Math.max(0, cardSpendBetween(state, a.id, C1, today)), partial: source === 'calc' && C0 < state.trackingStart, paid: closedAmount <= 0.005 });
+    }
+    // the closed statement was paid (or long past): the next one has not closed yet, so its amount is an estimate
+    const D2 = dueAfter(C2);
+    const est = Math.max(0, round2(cardSpendBetween(state, a.id, C1, today) + cardInstBetween(state, a.id, C1, C2)));
+    return Object.assign(base, { closed: false, overdue: false, dueDate: D2, daysToDue: daysBetween(today, D2), dueAmount: est, source: 'calc', estimated: true,
+      unbilled: 0, partial: C1 < state.trackingStart, paid: false });
+  }
+  // instalments as one line: total per month and how many months are left
+  function instSummary(state, today) {
+    let monthly = 0, monthsLeft = 0, remaining = 0, n = 0;
+    for (const p of state.instalments || []) {
+      const s = instalmentStatus(p, today);
+      if (s.left > 0) { monthly += p.monthly; remaining += s.remainingAmount; monthsLeft = Math.max(monthsLeft, s.left); n++; }
+    }
+    return { monthly: round2(monthly), monthsLeft, remaining: round2(remaining), count: n };
+  }
+  // what is still to pay this month: fixed items not paid yet + the card due that falls in this month
+  function stillToPay(state, ym, today) {
+    const items = fixedStatus(state, ym, today).filter(s => !s.done);
+    const fixed = round2(items.reduce((s, x) => s + x.item.amount + (x.item.fee || 0), 0));
+    let card = 0, cyc = cardCycle(state, today);
+    if (cyc && !cyc.needSetup) { if (cyc.closed && (ymOf(cyc.dueDate) === ym || cyc.overdue)) card = cyc.dueAmount; }
+    else if (cyc && cyc.account) {
+      const info = cardInfo(state, cyc.account.id, today);
+      if (info && info.dueDate && ymOf(info.dueDate) === ym && info.statementTotal != null) card = round2(Math.max(0, info.statementTotal - info.paidSinceStatement));
+    }
+    return { fixed, card, total: round2(fixed + card), items, cycle: cyc };
+  }
+
+  // ---------- calendar ----------
+  function calendarDays(state, ym, today) {
+    const [y, m] = ym.split('-').map(Number);
+    const n = daysInMonth(y, m);
+    const entries = spendEntries(state, ym, today);
+    const days = [];
+    for (let d = 1; d <= n; d++) days.push({ date: ym + '-' + pad(d), day: d, spent: 0, marks: [] });
+    for (const e of entries) { const i = +e.date.slice(8, 10) - 1; if (days[i]) days[i].spent = round2(days[i].spent + e.amount); }
+    for (const s of fixedStatus(state, ym, today)) if (s.dueDate) {
+      const i = +s.dueDate.slice(8, 10) - 1;
+      days[i].marks.push({ kind: 'fixed', name: s.item.name, amount: round2(s.item.amount + (s.item.fee || 0)), done: s.done });
+    }
+    const instByDay = {};
+    for (const p of state.instalments || []) for (const d of instalmentDates(p)) if (ymOf(d) === ym) {
+      const k = +d.slice(8, 10);
+      (instByDay[k] = instByDay[k] || { kind: 'inst', name: '', amount: 0, count: 0, done: d <= today });
+      instByDay[k].amount = round2(instByDay[k].amount + p.monthly); instByDay[k].count++;
+    }
+    for (const k of Object.keys(instByDay)) days[+k - 1].marks.push(instByDay[k]);
+    const card = state.accounts.find(a => a.type === 'card');
+    if (card) {
+      const cyc = cardCycle(state, today, card.id);
+      const dd = parseInt(card.dueDay, 10), sd = parseInt(card.statementDay, 10);
+      if (dd >= 1) {
+        const dueD = dayIn(ym, dd);
+        const amt = cyc && !cyc.needSetup && cyc.dueDate === dueD ? cyc.dueAmount : null;
+        days[+dueD.slice(8, 10) - 1].marks.push({ kind: 'card', name: card.name, amount: amt, done: false });
+      }
+      if (sd >= 1) days[+dayIn(ym, sd).slice(8, 10) - 1].marks.push({ kind: 'stmt', name: card.name, amount: null, done: false });
+    }
+    return { ym, days, firstWeekday: new Date(y, m - 1, 1).getDay() }; // 0 = Sunday
+  }
+
+  // ---------- quick buttons (from the user's own history) ----------
+  function quickButtons(state, today, max) {
+    max = max || 6;
+    const cutoff = dateKey(new Date(new Date(today + 'T00:00').getTime() - 180 * 86400000));
+    const hidden = new Set((state.settings && state.settings.hiddenQuick) || []);
+    const groups = {};
+    for (const tx of state.txs) {
+      if (tx.type !== 'expense' || !tx.cat || tx.source === 'system' || tx.fee > 0) continue;
+      if (dayOf(tx) < cutoff || dayOf(tx) > today) continue;
+      if (!account(state, tx.accountId)) continue;
+      const label = String(tx.merchant || tx.note || '').trim();
+      if (label === 'باقي الكاش') continue;
+      const lk = normArabic(normDigits(label)).replace(/[0-9]+/g, '').replace(/\s+/g, ' ').trim() || ('cat:' + tx.cat);
+      const key = lk + '|' + tx.cat + '|' + tx.accountId;
+      (groups[key] = groups[key] || []).push(tx);
+    }
+    const out = [];
+    for (const key of Object.keys(groups)) {
+      const txs = groups[key];
+      if (txs.length < 2 || hidden.has(key)) continue;
+      txs.sort((a, b) => b.date.localeCompare(a.date));
+      const cnt = {}; for (const t of txs) cnt[round2(t.amount)] = (cnt[round2(t.amount)] || 0) + 1;
+      let best = null, bestN = 1;
+      for (const t of txs) { const c = cnt[round2(t.amount)]; if (c > bestN) { best = round2(t.amount); bestN = c; } }
+      if (best == null) { const s = txs.map(t => round2(t.amount)).sort((a, b) => a - b); best = s[Math.floor(s.length / 2)]; }
+      const last = txs[0];
+      out.push({ key, label: String(last.merchant || last.note || '').trim(), cat: last.cat, sub: last.sub || null, accountId: last.accountId, amount: best,
+        merchant: last.merchant || '', note: last.note || '', count: txs.length, last: last.date });
+    }
+    out.sort((a, b) => b.count - a.count || b.last.localeCompare(a.last));
+    return out.slice(0, max);
+  }
+
+  // ---------- search ----------
+  function searchTxs(state, q, limit, extra) {
+    const text = normArabic(normDigits(q || '')).replace(/\s+/g, ' ').trim();
+    if (!text) return [];
+    const tokens = text.split(' ');
+    const out = [];
+    for (const tx of state.txs) {
+      const hay = normArabic(normDigits([tx.merchant, tx.note, tx.sub, tx.cat ? catById(state, tx.cat).name : '', (account(state, tx.accountId) || {}).name, TYPE_NAMES[tx.type], extra ? extra(tx) : ''].join(' ')));
+      const amt = String(round2(Math.abs(tx.amount)));
+      const ok = tokens.every(tk => hay.includes(tk) || (/^[0-9][0-9.]*$/.test(tk) && amt.startsWith(tk)));
+      if (ok) out.push(tx);
+    }
+    out.sort((a, b) => b.date.localeCompare(a.date));
+    return out.slice(0, limit || 200);
+  }
+
+  // ---------- trends, alerts, goal ----------
+  function categoryTrend(state, endYm, n, today) {
+    n = n || 6;
+    const months = []; for (let i = n - 1; i >= 0; i--) months.push(addMonths(endYm, -i));
+    const per = months.map(ym => groupSum(spendEntries(state, ym, today), e => e.cat));
+    const ids = Array.from(new Set([].concat(...per.map(o => Object.keys(o)))));
+    const cats = ids.map(id => { const values = per.map(o => o[id] || 0); return { id, cat: catById(state, id), values, total: round2(values.reduce((s, v) => s + v, 0)) }; })
+      .sort((a, b) => b.total - a.total);
+    const totals = months.map((_, i) => round2(per[i] ? Object.values(per[i]).reduce((s, v) => s + v, 0) : 0));
+    return { months, cats, totals };
+  }
+  // a variable category far above its usual (average of up to 3 full months before this one, after tracking began)
+  function categoryAlerts(state, ym, today) {
+    const first = ymOf(state.trackingStart);
+    const prev = [1, 2, 3].map(i => addMonths(ym, -i)).filter(m => m > first);
+    if (prev.length < 2) return [];
+    const cur = groupSum(spendEntries(state, ym, today), e => e.cat);
+    const hist = prev.map(m => groupSum(spendEntries(state, m, today), e => e.cat));
+    const out = [];
+    for (const id of Object.keys(cur)) {
+      const c = catById(state, id);
+      if (c.type !== 'variable' || id === 'inst') continue;
+      const usual = round2(hist.reduce((s, o) => s + (o[id] || 0), 0) / prev.length);
+      if (usual >= 100 && cur[id] > usual * 1.5 && cur[id] - usual >= 200) out.push({ id, cat: c, current: cur[id], usual, ratio: Math.round(cur[id] / usual * 10) / 10 });
+    }
+    return out.sort((a, b) => (b.current - b.usual) - (a.current - a.usual));
+  }
+  // savings goal: progress from the chosen accounts' own balance only (the card is never counted)
+  function goalProgress(state, today) {
+    const g = state.settings && state.settings.goal;
+    if (!g || !(g.amount > 0)) return null;
+    const ids = (g.accounts || []).filter(id => { const a = account(state, id); return a && a.type !== 'card'; });
+    const bal = balances(state);
+    const saved = round2(ids.reduce((s, id) => s + (bal[id] || 0), 0));
+    const remaining = Math.max(0, round2(g.amount - saved));
+    const pct = Math.max(0, Math.min(100, Math.round(saved / g.amount * 100)));
+    let monthsLeft = null, perMonth = null, daysLeft = null;
+    if (g.date) {
+      daysLeft = daysBetween(today, g.date);
+      monthsLeft = daysLeft > 0 ? Math.max(1, Math.ceil(daysLeft / 30.4)) : 0;
+      perMonth = monthsLeft > 0 ? round2(remaining / monthsLeft) : remaining;
+    }
+    return { goal: g, accounts: ids, saved, remaining, pct, reached: saved >= g.amount, daysLeft, monthsLeft, perMonth };
   }
 
   // ---------- CSV ----------
@@ -641,6 +869,7 @@
   const TYPE_NAMES = { expense: 'مصروف', income: 'دخل', transfer: 'تحويل بين حساباتي', refund: 'مرتجع', adjust: 'تصحيح رصيد' };
   function monthCSV(state, ym, today) {
     const rows = [['التاريخ', 'النوع', 'المبلغ', 'مصاريف تحويل عملة', 'الحساب', 'إلى حساب', 'البند', 'بند العربية', 'المتجر أو الشخص', 'ملاحظة', 'ثابت']];
+    if (LANG === 'en') rows[0] = ['Date', 'Type', 'Amount', 'FX fee', 'Account', 'To account', 'Category', 'Car sub-category', 'Merchant or person', 'Note', 'Fixed'];
     const accName = id => (account(state, id) || {}).name || '';
     const txs = state.txs.filter(t => ymOf(t.date) === ym).sort((a, b) => a.date.localeCompare(b.date));
     for (const t of txs) rows.push([t.date.replace('T', ' '), TYPE_NAMES[t.type] || t.type, t.amount, t.fee || '', accName(t.accountId), accName(t.toAccountId),
@@ -673,7 +902,7 @@
       if (!a) {
         const type = ['bank', 'card', 'cash'].includes(x.type) ? x.type : 'bank';
         a = { id: String(x.id), name: '', short: '', bank: null, type, digits: [], cardDigits: [], opening: 0 };
-        if (type === 'card') Object.assign(a, { limit: null, dueDate: null, minDue: 0, statementTotal: null, statementDate: null, lastStatementNote: '' });
+        if (type === 'card') Object.assign(a, { limit: null, dueDate: null, minDue: 0, statementTotal: null, statementDate: null, lastStatementNote: '', statementDay: null, dueDay: null });
         const cashAt = state.accounts.findIndex(y => y.type === 'cash');
         state.accounts.splice(cashAt < 0 ? state.accounts.length : cashAt, 0, a);
       }
@@ -686,6 +915,10 @@
         if (x.debt != null && isFinite(+x.debt) && early && !used) a.opening = -round2(Math.abs(+x.debt));
         if (x.limit != null && isFinite(+x.limit) && (early || a.limit == null)) a.limit = round2(+x.limit);
         if (x.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(x.dueDate) && (early || !a.dueDate)) a.dueDate = x.dueDate;
+        const sdN = parseInt(x.statementDay, 10), ddN = parseInt(x.dueDay, 10);
+        if (sdN >= 1 && sdN <= 31 && (early || a.statementDay == null)) a.statementDay = sdN;
+        if (ddN >= 1 && ddN <= 31 && (early || a.dueDay == null)) a.dueDay = ddN;
+        else if (a.dueDay == null && a.dueDate) a.dueDay = +a.dueDate.slice(8, 10);
         if (x.statementNote && (early || !a.lastStatementNote)) a.lastStatementNote = String(x.statementNote);
       }
       out.accounts++;
@@ -724,13 +957,25 @@
     const d = defaultState();
     for (const k of Object.keys(d)) if (s[k] == null) s[k] = d[k];
     s.settings = Object.assign({}, d.settings, s.settings);
-    for (const a of s.accounts) { a.digits = a.digits || []; a.cardDigits = a.cardDigits || []; }
+    for (const a of s.accounts) {
+      a.digits = a.digits || []; a.cardDigits = a.cardDigits || [];
+      if (a.type === 'card') {
+        if (a.statementDay === undefined) a.statementDay = null;
+        // the due day comes from the saved due date the first time
+        if (a.dueDay === undefined) a.dueDay = a.dueDate && /^\d{4}-\d{2}-\d{2}$/.test(a.dueDate) ? +a.dueDate.slice(8, 10) : null;
+        if (a.lastStatementNote === 'لما توصلك رسالة الكشف الجديد الصقها') a.lastStatementNote = '__paste__';
+      }
+    }
+    if (!Array.isArray(s.settings.hiddenQuick)) s.settings.hiddenQuick = [];
+    if (!['ar', 'en'].includes(s.settings.lang)) s.settings.lang = 'ar';
+    if (!['auto', 'light', 'dark'].includes(s.settings.theme)) s.settings.theme = 'auto';
     return s;
   }
 
-  const APP_VERSION = '2026-12-13c';
+  const APP_VERSION = '2026-12-14a';
 
-  return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
+  return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
+    cardCycle, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
     catById, account, matchAccount, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
     monthReport, fixedStatus, suggestFixed, findDuplicate, findInternalPair, findIncomeForInternal, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
