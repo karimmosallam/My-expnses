@@ -1,9 +1,10 @@
 /* مصاريفي service worker: opens from the cache (works offline). New files arrive all together when VERSION changes.
    Change VERSION every time you upload new files, so the phone picks up the update. */
-const VERSION = 'masarefy-2026-12-17f';
-const FILES = ['./', './index.html', './styles.css', './icons.js', './core.js', './app.js', './manifest.webmanifest',
+const VERSION = 'masarefy-2026-12-17g';
+const FILES = ['./', './index.html', './tokens.css', './styles.css', './icons.js', './core.js', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/maskable-512.png',
-  './icons/logos/cib.png', './icons/logos/nbe.png', './icons/logos/bm.png'];
+  './icons/logos/cib.png', './icons/logos/nbe.png', './icons/logos/bm.png',
+  './fonts/inter-400.woff2', './fonts/inter-500.woff2', './fonts/inter-600.woff2', './fonts/inter-700.woff2', './fonts/inter-800.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
 });
@@ -19,7 +20,10 @@ function refresh(req) {
 }
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin) return;
+  // the look preview page is not part of the app: always fetch it fresh, never keep it in the app cache
+  if (url.pathname.includes('/preview/')) return;
   e.respondWith(caches.match(req, { ignoreSearch: true }).then(hit => {
     if (hit) return hit;
     const net = refresh(req);

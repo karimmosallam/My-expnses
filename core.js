@@ -1210,7 +1210,7 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-17f';
+  const APP_VERSION = '2026-12-17g';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
     cardCycle, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, isSpendAcc, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,

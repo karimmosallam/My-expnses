@@ -141,23 +141,24 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       '<div class="ac-bottom"><span class="ac-name">' + esc(accLabel(a)) + '</span>' + (d ? '<span class="ac-num">•••• ' + esc(String(d).slice(-4)) + '</span>' : '') + '</div></div>';
   }
 
-  // palette per main colour: [bg, card, text, muted, line, accent, accent2, gradient, hero text, shadow colour]
+  // palette per main colour: [bg, card, text, muted, line, accent, accent2, gradient, hero text, shadow colour, text on the accent]
+  // The first one is the navy and gold look. Its key stays 'violet' (the old default) so saved settings and backups do not change.
   const ACCENTS = {
-    violet: { name: ['بنفسجي', 'Violet'], sw: '#6a4df5',
-      l: ['#f4f2fb', '#ffffff', '#1c1633', '#76708f', '#e9e6f5', '#6a4df5', '#e9e5ff', 'linear-gradient(135deg,#e4deff 0%,#cdd9ff 60%,#efd9ff 100%)', '#2b1f72', '80,60,200'],
-      d: ['#0f0c1d', '#1a1630', '#ece9fb', '#9b95bb', '#2a2547', '#7a60ff', '#2a2457', 'linear-gradient(135deg,#3b2a8f 0%,#252a73 100%)', '#efeaff', '0,0,0'] },
+    violet: { name: ['كحلي ودهبي', 'Navy & gold'], sw: '#1e2246', heroDark: true,
+      l: ['#f6f6fa', '#ffffff', '#141626', '#63677e', '#e8e9f1', '#1e2246', '#e9ecfb', 'linear-gradient(150deg,#434aa0 0%,#1e2246 55%,#121430 100%)', '#ffffff', '30,34,70', '#ffffff'],
+      d: ['#0f1126', '#1a1d3d', '#f1f0fa', '#9a9ec2', '#2a2e58', '#e3b950', '#3a3640', 'linear-gradient(150deg,#3a3390 0%,#22265c 55%,#161936 100%)', '#ffffff', '0,0,0', '#1a1406'] },
     teal: { name: ['تركوازي', 'Teal'], sw: '#0f8a7e',
       l: ['#f1f6f6', '#ffffff', '#12262b', '#6a7d83', '#e4ecec', '#0f8a7e', '#dff3f0', 'linear-gradient(135deg,#d5f5ee 0%,#b6e8e0 55%,#c9f0e6 100%)', '#0b4a44', '15,100,92'],
-      d: ['#0b1415', '#142226', '#e6f1f1', '#8fa6aa', '#223437', '#1fa79a', '#17403d', 'linear-gradient(135deg,#124a47 0%,#0f3a45 100%)', '#d8fbf5', '0,0,0'] },
+      d: ['#0b1415', '#142226', '#e6f1f1', '#8fa6aa', '#223437', '#1fa79a', '#17403d', 'linear-gradient(135deg,#124a47 0%,#0f3a45 100%)', '#d8fbf5', '0,0,0', '#04201c'] },
     orange: { name: ['برتقالي', 'Orange'], sw: '#e8590c',
-      l: ['#fbf5f0', '#ffffff', '#2a1a12', '#8a7366', '#f1e5db', '#e8590c', '#ffe7d6', 'linear-gradient(135deg,#ffe3cc 0%,#ffd0b8 55%,#ffe9c9 100%)', '#7a2f06', '200,90,20'],
-      d: ['#17100c', '#241a14', '#f6ebe3', '#b09a8c', '#38291f', '#e8722a', '#4a2a16', 'linear-gradient(135deg,#7a3412 0%,#5c2412 100%)', '#ffe9db', '0,0,0'] },
+      l: ['#fbf5f0', '#ffffff', '#2a1a12', '#8a7366', '#f1e5db', '#e8590c', '#ffe7d6', 'linear-gradient(135deg,#ffe3cc 0%,#ffd0b8 55%,#ffe9c9 100%)', '#7a2f06', '200,90,20', '#ffffff'],
+      d: ['#17100c', '#241a14', '#f6ebe3', '#b09a8c', '#38291f', '#e8722a', '#4a2a16', 'linear-gradient(135deg,#7a3412 0%,#5c2412 100%)', '#ffe9db', '0,0,0', '#1a0d05'] },
     rose: { name: ['وردي', 'Rose'], sw: '#db2777',
       l: ['#fbf2f6', '#ffffff', '#2a1420', '#84687a', '#f3e1ea', '#d6246f', '#fde4ef', 'linear-gradient(135deg,#ffe0ec 0%,#ffd1e3 55%,#ffe4d6 100%)', '#7a1445', '200,40,110'],
-      d: ['#170c11', '#25141d', '#f8eaf1', '#b895a8', '#3a2230', '#e0558a', '#4a1d36', 'linear-gradient(135deg,#7a1f4b 0%,#5a1a3e 100%)', '#ffe6f0', '0,0,0'] },
+      d: ['#170c11', '#25141d', '#f8eaf1', '#b895a8', '#3a2230', '#e0558a', '#4a1d36', 'linear-gradient(135deg,#7a1f4b 0%,#5a1a3e 100%)', '#ffe6f0', '0,0,0', '#22060f'] },
     blue: { name: ['أزرق', 'Blue'], sw: '#2563eb',
       l: ['#f1f5fb', '#ffffff', '#0f1d33', '#64748b', '#e1e9f5', '#2563eb', '#dde9ff', 'linear-gradient(135deg,#d6e6ff 0%,#c3dcff 55%,#d9efff 100%)', '#0e2f6e', '37,99,235'],
-      d: ['#0a1019', '#121b2a', '#e8eefa', '#8fa2bd', '#1f2d44', '#3b82f6', '#1b3159', 'linear-gradient(135deg,#1d4ab0 0%,#183a7a 100%)', '#e6f0ff', '0,0,0'] }
+      d: ['#0a1019', '#121b2a', '#e8eefa', '#8fa2bd', '#1f2d44', '#3b82f6', '#1b3159', 'linear-gradient(135deg,#1d4ab0 0%,#183a7a 100%)', '#e6f0ff', '0,0,0', '#04122b'] }
   };
   function applyTheme() {
     const dark = isDark();
@@ -165,10 +166,19 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const p = dark ? ac.d : ac.l;
     const r = document.documentElement;
     r.dataset.theme = dark ? 'dark' : 'light';
+    r.dataset.accent = ACCENTS[S.settings.accent] ? S.settings.accent : 'violet';
     const vars = ['--bg', '--card', '--text', '--muted', '--line', '--accent', '--accent2', '--grad', '--hero-text'];
     vars.forEach((v, i) => r.style.setProperty(v, p[i]));
-    r.style.setProperty('--shadow', dark ? '0 6px 20px rgba(0,0,0,.4)' : '0 6px 20px rgba(' + p[9] + ',.13)');
+    r.style.setProperty('--on-accent', p[10] || '#ffffff');
+    // the hero card is dark (navy, or any colour in dark mode) or light (the pastel colours in light mode)
+    const heroDark = dark || !!ac.heroDark;
+    r.style.setProperty('--hero-chip', heroDark ? 'rgba(255,255,255,.14)' : 'rgba(255,255,255,.55)');
+    r.style.setProperty('--hero-line', heroDark ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.1)');
+    r.style.setProperty('--shadow-hero', dark ? '0 16px 40px rgba(0,0,0,.5)' : '0 14px 32px rgba(' + p[9] + ',' + (heroDark ? '.28' : '.14') + ')');
     r.style.setProperty('--acc-shadow', tint(p[5], 0.35));
+    // in dark mode the other colours get their own surfaces instead of the navy ones
+    const own = dark && !ac.heroDark;
+    [['--surface-2', p[4]], ['--glass', tint(p[1], 0.82)], ['--toast-bg', p[4]]].forEach(([k, v]) => own ? r.style.setProperty(k, v) : r.style.removeProperty(k));
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', p[0]);
   }
   if (window.matchMedia) {
@@ -177,15 +187,16 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (mq.addEventListener) mq.addEventListener('change', onChange); else if (mq.addListener) mq.addListener(onChange);
   }
   function renderTabs() {
-    const tabs = { home: ['home', L('الرئيسية', 'Home')], txs: ['list', L('الحركات', 'Activity')], report: ['chart', L('التقرير', 'Report')], card: ['card', L('الكارت', 'Card')], settings: ['sliders', L('الإعدادات', 'Settings')] };
-    $$('#tabs button').forEach(b => { const t = tabs[b.dataset.tab]; b.innerHTML = ic(t[0]) + '<span>' + esc(t[1]) + '</span>'; });
+    const tabs = { home: ['home', L('الرئيسية', 'Home')], txs: ['list', L('الحركات', 'Activity')], report: ['chart', L('التقرير', 'Report')], settings: ['sliders', L('الإعدادات', 'Settings')] };
+    $$('#tabs button[data-tab]').forEach(b => { const t = tabs[b.dataset.tab]; if (t) b.innerHTML = ic(t[0]) + '<span>' + esc(t[1]) + '</span>'; });
+    const fab = $('#fab'); if (fab) { fab.innerHTML = ic('plus'); fab.setAttribute('aria-label', L('سجّل مصروف', 'Add expense')); }
   }
 
   // ---------- toast ----------
   // extra = { label, fn }: a second button next to the first one
   function toast(msg, actionLabel, onAction, ms, ok, extra) {
     const el = $('#toast');
-    el.innerHTML = (ok ? '<span class="tick" aria-hidden="true">✓</span>' : '') + '<span>' + esc(msg) + '</span>' + (extra ? '<button type="button" id="toastBtn2">' + esc(extra.label) + '</button>' : '') + (actionLabel ? '<button type="button" id="toastBtn">' + esc(actionLabel) + '</button>' : '');
+    el.innerHTML = (ok ? '<span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' : '') + '<span>' + esc(msg) + '</span>' + (extra ? '<button type="button" id="toastBtn2">' + esc(extra.label) + '</button>' : '') + (actionLabel ? '<button type="button" id="toastBtn">' + esc(actionLabel) + '</button>' : '');
     el.classList.toggle('ok', !!ok);
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     el.hidden = false;
@@ -328,11 +339,11 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
 
   // ---------- render ----------
   function render() {
-    $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === view || ((view === 'pay' || view === 'owed') && b.dataset.tab === 'home')));
+    $$('#tabs button[data-tab]').forEach(b => { const on = b.dataset.tab === view || ((view === 'pay' || view === 'owed' || view === 'card') && b.dataset.tab === 'home'); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     const titles = { home: L('مصاريفي', 'Masarefy'), txs: L('الحركات', 'Activity'), report: L('تقرير الشهر', 'Monthly report'), card: L('الكارت والأقساط', 'Card & instalments'), settings: L('الإعدادات', 'Settings'), pay: L('مدفوعات الشهر', 'This month\'s payments'), owed: L('فلوس هترجعلي', 'Money coming back') };
     $('#title').textContent = titles[view];
     const v = $('#view');
-    if (view !== lastView) { v.classList.remove('fade'); void v.offsetWidth; v.classList.add('fade'); lastView = view; }
+    const changed = view !== lastView; lastView = view;
     if (view === 'home') v.innerHTML = homeHTML();
     else if (view === 'txs') v.innerHTML = txsHTML();
     else if (view === 'report') v.innerHTML = reportHTML();
@@ -340,6 +351,57 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     else if (view === 'pay') v.innerHTML = payHTML();
     else if (view === 'owed') v.innerHTML = owedHTML();
     else v.innerHTML = settingsHTML();
+    if (changed) stagger(v);
+    if (view === 'home') afterHome(v);
+  }
+  // cards come in one after another when a page opens
+  function stagger(v) {
+    if (reduceMotion()) return;
+    Array.prototype.slice.call(v.children, 0, 10).forEach((el, i) => { el.classList.add('rise'); el.style.setProperty('--i', i); });
+  }
+  // the entrance animation holds a transform, so drop it at the end: then the press shrink works on that card
+  document.addEventListener('animationend', e => { if (e.animationName === 'rise' && e.target.classList) { e.target.classList.remove('rise'); e.target.style.removeProperty('--i'); } });
+
+  // numbers count up from what was shown before (from 0 the first time); the HTML already holds the final number
+  const shownNums = {};
+  function countN(n, key, sign) { return '<bdi dir="ltr" class="n" data-count="' + (Number(n) || 0) + '" data-ck="' + key + '" data-sign="' + (sign || '') + '">' + (sign || '') + fmt(n) + '</bdi>'; }
+  function runCounts(root) {
+    const raf = window.requestAnimationFrame;
+    const dur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-count')) || 800;
+    $$('[data-count]', root).forEach(el => {
+      const to = Number(el.dataset.count) || 0, k = el.dataset.ck, sign = el.dataset.sign || '';
+      const from = Object.prototype.hasOwnProperty.call(shownNums, k) ? shownNums[k] : 0;
+      shownNums[k] = to;
+      if (from === to || !raf || reduceMotion() || dur < 20) return;
+      const whole = Math.abs(to % 1) < 0.005;
+      let t0 = null;
+      const step = now => {
+        if (!el.isConnected) return;
+        if (t0 === null) t0 = now;
+        const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 3), x = from + (to - from) * e;
+        el.textContent = sign + (p < 1 ? fmt((whole ? Math.round(x) : Math.round(x * 100) / 100) || 0) : fmt(to));
+        if (p < 1) raf(step);
+      };
+      el.textContent = sign + fmt(whole ? Math.round(from) : from);
+      raf(step);
+    });
+  }
+  function afterHome(v) {
+    runCounts(v);
+    const bar = $('.mbar', v);
+    if (bar && window.requestAnimationFrame && !reduceMotion() && !shownNums.__bar) { shownNums.__bar = 1; bar.classList.add('start'); requestAnimationFrame(() => requestAnimationFrame(() => bar.classList.remove('start'))); }
+    const w = $('#wallet', v), dots = $$('.dots i', v);
+    if (w && dots.length) {
+      const box = $('.dots', v); if (box && w.clientWidth && w.scrollWidth <= w.clientWidth + 2) box.hidden = true;
+      const mark = () => {
+        const cards = $$('.wcard', w); let best = 0, bestD = Infinity;
+        const edge = LANG === 'en' ? w.getBoundingClientRect().left : w.getBoundingClientRect().right;
+        cards.forEach((c, i) => { const r = c.getBoundingClientRect(); const d = Math.abs((LANG === 'en' ? r.left : r.right) - edge); if (d < bestD) { bestD = d; best = i; } });
+        dots.forEach((d, i) => d.classList.toggle('on', i === best));
+      };
+      let ticking = false;
+      w.addEventListener('scroll', () => { if (ticking) return; ticking = true; (window.requestAnimationFrame || setTimeout)(() => { ticking = false; mark(); }); }, { passive: true });
+    }
   }
 
   function monthNav() {
@@ -357,47 +419,66 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   function short(n) { n = Math.round(Number(n) || 0); return n >= 1000 ? (Math.round(n / 100) / 10) + 'k' : String(n); }
 
   // ----- home -----
+  // the Wallet look: hero card with the month bar, two tiles, account cards that swipe, latest activity; the round + in the tab bar adds
   function homeHTML() {
     const t = today(), ym = C.ymOf(t);
     const rep = C.monthReport(S, ym, t);
     const bal = C.balances(S);
     const cash = bal.cash || 0;
     const still = C.stillToPay(S, ym, t);
+    const dd = +t.slice(8, 10), dim = new Date(+t.slice(0, 4), +t.slice(5, 7), 0).getDate();
     let h = bannersHTML();
     h += monthStartHTML(t);
-    h += '<div class="card hero" data-action="heroReport"><div class="muted">' + L('صرفت الشهر ده', 'Spent this month') + '</div>' +
-      '<div class="hero-n">' + money(rep.total) + ' <span class="hero-c">' + cu() + '</span></div>' +
+    h += '<div class="card hero" data-action="heroReport"><div class="hero-top"><span>' + L('صرفت الشهر ده', 'Spent this month') + '</span><span class="muted small">' + L('يوم ' + dd + ' من ' + dim, 'Day ' + dd + ' of ' + dim) + '</span></div>' +
+      '<div class="hero-n">' + countN(rep.total, 'spent') + ' <span class="hero-c">' + cu() + '</span></div>' +
+      '<div class="mbar" role="img" aria-label="' + L('يوم ' + dd + ' من ' + dim, 'Day ' + dd + ' of ' + dim) + '"><i style="--p:' + (Math.round(dd / dim * 1000) / 1000) + '"></i></div>' +
       '<button class="hero-pay" data-action="openPay">' + ic('calendar', 'sm') + ' ' + L('لسه هتدفع الشهر ده', 'Still to pay this month') + ' ' + money(still.total) + ' ' + cu() + '</button>' +
-      (still.total > 0 ? '<div class="muted small" style="margin-top:6px">' + L('ثابت ', 'Fixed ') + money(still.fixed) + (still.card > 0 ? ' · ' + L('الكارت ', 'Card ') + money(still.card) : '') + '</div>' : '') + '</div>';
-    h += totalCardHTML() + spendCardHTML();
-    h += '<button class="btn-add" data-action="openAdd">' + ic('plus') + ' ' + L('سجّل مصروف', 'Add expense') + '</button>';
+      (still.total > 0 ? '<div class="hero-sub">' + L('ثابت ', 'Fixed ') + money(still.fixed) + (still.card > 0 ? ' · ' + L('الكارت ', 'Card ') + money(still.card) : '') + '</div>' : '') + '</div>';
+    h += tilesHTML();
     const owed = C.lendTotals(S);
     if (owed.work > 0 || owed.person > 0) h += '<button class="btn-block owed-line" data-action="openOwed">' + [owed.work > 0 ? L('مع الشركة ', 'With the company ') + money(owed.work) : '', owed.person > 0 ? L('عند الناس ', 'Owed by people ') + money(owed.person) : ''].filter(Boolean).join(' · ') + '</button>';
+    h += walletHTML(bal, cash);
     const last = S.txs.filter(x => x.type !== 'adjust').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-    h += '<div class="card"><div class="row"><h2 style="margin:0">' + L('آخر الحركات', 'Latest activity') + '</h2><button class="btn-ghost" data-action="tab" data-tab="txs">' + L('كل الحركات', 'All') + '</button></div>' +
-      (last.length ? '<div class="list">' + last.map(txRow).join('') + '</div>' : '<div class="empty">' + L('لسه مفيش حركات.', 'No activity yet.') + '</div>') + '</div>';
-    h += sec('home-money', '<h2>' + L('الكاش والحسابات', 'Cash & accounts') + '</h2><span class="muted small">' + L('الكاش ', 'Cash ') + money(cash) + '</span>',
-      '<div class="row"><div><div class="muted">' + L('الكاش الباقي معاك', 'Cash you have left') + '</div><div class="big" style="font-size:26px">' + cur(cash) + '</div></div>' +
-      '<div style="display:flex;flex-direction:column;gap:6px"><button data-action="withdraw">' + L('سحبت فلوس', 'I withdrew cash') + '</button>' + (cash > 0 ? '<button class="btn-ghost" data-action="zeroCash">' + L('صفّر الباقي', 'Zero the rest') + '</button>' : '') + '</div></div>' +
-      '<div class="acards">' + S.accounts.filter(a => a.type !== 'card').map(a => acctCard(a, money(bal[a.id]) + ' <span class="ac-c">' + cu() + '</span>', 'showAccount')).join('') + '</div>');
+    h += '<div class="sec-head"><h2>' + L('آخر الحركات', 'Latest activity') + '</h2><button class="btn-ghost" data-action="tab" data-tab="txs">' + L('كل الحركات', 'All') + '</button></div>' +
+      '<div class="card">' + (last.length ? '<div class="list">' + last.map(txRow).join('') + '</div>' : '<div class="empty">' + L('لسه مفيش حركات. دوس + علشان تسجّل أول مصروف.', 'No activity yet. Tap + to add your first expense.') + '</div>') + '</div>';
     return h;
   }
-  // all the money on Home: banks, cash, grand total and what is left after the card debt; a tap lists each account
-  // all the money on Home: banks and cash side by side, then the total and what is left after the card debt
-  function totalCardHTML() {
-    const m = C.totalMoney(S);
-    const after = m.debt > 0 ? L('بعد مديونية الكارت ', 'After the card debt ') + money(m.afterCard) + ' ' + cu() : '';
-    return '<div class="card hero tm tm2" data-action="openMoney"><div class="tm-split"><div><div class="muted">' + L('البنوك', 'Banks') + '</div><div class="tm-n">' + money(m.banks) + ' <span class="hero-c">' + cu() + '</span></div></div>' +
-      '<div><div class="muted">' + L('الكاش', 'Cash') + '</div><div class="tm-n">' + money(m.cash) + ' <span class="hero-c">' + cu() + '</span></div></div></div>' +
-      '<div class="tm-strip"><b>' + L('المجموع ', 'Total ') + money(m.total) + ' ' + cu() + '</b>' + (after ? '<span>' + after + '</span>' : '') + '</div></div>';
-  }
-  // what he has in hand to spend this month: cash + the accounts marked "I spend from it"; a tap lists them
-  function spendCardHTML() {
+  // money to spend (cash + spending accounts) and total money; a tap lists the accounts behind each
+  function tilesHTML() {
     const m = C.totalMoney(S);
     const banks = S.accounts.filter(a => a.type === 'bank' && m.spendIds.includes(a.id));
     const sub = [L('الكاش', 'Cash')].concat(banks.map(a => '<bdi>' + esc(accLabel(a)) + '</bdi>')).join(L(' + ', ' + '));
-    return '<div class="card spendc" data-action="openSpend"><div class="row"><div><div class="muted">' + L('معاك تصرف منه', 'Money to spend') + '</div><div class="muted small">' + sub + '</div></div>' +
-      '<div class="spend-n">' + money(m.spend) + ' <span class="hero-c">' + cu() + '</span></div></div></div>';
+    const after = m.debt > 0 ? L('بعد الكارت ', 'After card ') + money(m.afterCard) : L('البنوك ', 'Banks ') + money(m.banks) + ' · ' + L('الكاش ', 'Cash ') + money(m.cash);
+    return '<div class="tiles">' +
+      '<div class="tile spendc" data-action="openSpend"><div class="tile-top"><span class="tile-ic green">' + ic('wallet', 'sm') + '</span><span>' + L('معاك تصرف منه', 'Money to spend') + '</span></div>' +
+        '<div class="tile-n green spend-n">' + countN(m.spend, 'spend') + ' <span class="hero-c">' + cu() + '</span></div><div class="tile-sub">' + sub + '</div></div>' +
+      '<div class="tile tm" data-action="openMoney"><div class="tile-top"><span class="tile-ic">' + ic('bank', 'sm') + '</span><span>' + L('كل فلوسك', 'Total money') + '</span></div>' +
+        '<div class="tile-n">' + countN(m.total, 'total') + ' <span class="hero-c">' + cu() + '</span></div><div class="tile-sub">' + after + '</div></div></div>';
+  }
+  // every account as a card that swipes; the credit card opens the card page (it has no tab now)
+  function walletHTML(bal, cash) {
+    const m = C.totalMoney(S);
+    const card = cardAcc();
+    let h = '<div class="sec-head"><h2>' + L('الحسابات', 'Accounts') + '</h2>' + (card ? '<button class="btn-ghost" data-action="tab" data-tab="card">' + ic('card', 'sm') + ' ' + L('الكارت والأقساط', 'Card & instalments') + '</button>' : '<span class="muted">' + L('البنوك ', 'Banks ') + money(m.banks) + '</span>') + '</div>';
+    const list = S.accounts.filter(a => a.type !== 'card').concat(card ? [card] : []);
+    h += '<div class="wallet" id="wallet">' + list.map(a => wcardHTML(a, bal, m)).join('') + '</div>';
+    if (list.length > 1) h += '<div class="dots" aria-hidden="true">' + list.map((a, i) => '<i' + (i ? '' : ' class="on"') + '></i>').join('') + '</div>';
+    h += '<div class="cash-btns"><button data-action="withdraw">' + ic('cash', 'sm') + ' ' + L('سحبت فلوس', 'I withdrew cash') + '</button>' + (cash > 0 ? '<button class="btn-ghost" data-action="zeroCash">' + L('صفّر الكاش', 'Zero the cash') + '</button>' : '') + '</div>';
+    return h;
+  }
+  function wcardHTML(a, bal, m) {
+    const bs = a.bank && Object.prototype.hasOwnProperty.call(BANK_STYLE, a.bank) && BANK_STYLE[a.bank];
+    const isCard = a.type === 'card';
+    const cls = isCard ? 'wcard wc-card' : a.type === 'cash' ? 'wcard wc-cash' : 'wcard';
+    const style = bs && !isCard ? ' style="--abg:' + bs.bg + ';--afg:' + bs.fg + '"' : '';
+    const mark = bs ? '<span class="ac-logo">' + logoImg(a.bank) + '</span>' : '<span class="wc-ph">' + ic(a.type === 'cash' ? 'wallet' : isCard ? 'card' : 'bank') + '</span>';
+    const d = (isCard ? (a.cardDigits[0] || a.digits[0]) : a.digits[0]) || '';
+    const amount = isCard ? Math.max(0, -(bal[a.id] || 0)) : (bal[a.id] || 0);
+    const meta = isCard ? L('مديونية', 'Owed') : a.type === 'cash' ? L('كاش', 'Cash') : m.spendIds.includes(a.id) ? L('بصرف منه', 'Spending') : L('حساب', 'Account');
+    const action = isCard ? ' data-action="tab" data-tab="card"' : ' data-action="showAccount" data-id="' + a.id + '"';
+    return '<div class="' + cls + '"' + style + action + '><div class="wc-top"><span class="wc-name">' + esc(accLabel(a)) + '</span><span class="wc-mark">' + mark + '</span></div>' +
+      '<div class="wc-bal">' + countN(amount, 'acc-' + a.id, isCard && amount > 0 ? '−' : '') + ' <span class="hero-c">' + cu() + '</span></div>' +
+      '<div class="wc-meta"><span>' + meta + '</span>' + (d ? '<span class="ac-num">•••• ' + esc(String(d).slice(-4)) + '</span>' : '') + '</div></div>';
   }
   function openSpend() {
     const bal = C.balances(S), m = C.totalMoney(S);

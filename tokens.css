@@ -1,0 +1,76 @@
+/* Masarefy design tokens: every colour, font size, spacing, radius, shadow and motion timing lives here.
+   app.js overrides the main colours (--bg, --card, --text, --muted, --line, --accent, --accent2, --grad, --hero-*) from Settings > Main colour.
+   The defaults below are the navy and gold look. */
+
+/* Inter for Latin letters and numbers; Arabic text falls back to the phone's Arabic font */
+@font-face { font-family: "Inter"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/inter-400.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027, U+2030-203A, U+2190-2193, U+2212; }
+@font-face { font-family: "Inter"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/inter-500.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027, U+2030-203A, U+2190-2193, U+2212; }
+@font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/inter-600.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027, U+2030-203A, U+2190-2193, U+2212; }
+@font-face { font-family: "Inter"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/inter-700.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027, U+2030-203A, U+2190-2193, U+2212; }
+@font-face { font-family: "Inter"; font-weight: 800; font-style: normal; font-display: swap; src: url("fonts/inter-800.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2010-2027, U+2030-203A, U+2190-2193, U+2212; }
+
+:root {
+  /* type */
+  --font: "Inter", -apple-system, "SF Pro Text", "SF Arabic", "Geeza Pro", "Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, system-ui, sans-serif;
+  --fs-2xs: 10.5px; --fs-xs: 11.5px; --fs-sm: 13px; --fs-md: 14.5px; --fs-base: 16px; --fs-lg: 17px; --fs-xl: 19px; --fs-2xl: 24px; --fs-3xl: 28px; --fs-hero: 44px;
+  --fw-r: 400; --fw-m: 500; --fw-s: 600; --fw-b: 700; --fw-x: 800;
+  --track-tight: -0.02em; --track-hero: -0.035em; --lh: 1.5; --lh-tight: 1.15;
+
+  /* space (4px steps) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
+  --page-x: 16px; --app-max: 640px;
+
+  /* shape and sizes */
+  --r-xs: 6px; --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-xl: 26px; --r-pill: 999px;
+  --tap: 44px; --fab: 60px; --tabbar-h: 62px; --hair: 1px; --stroke: 1.8;
+  --ic-sm: 16px; --ic: 22px; --ic-lg: 26px; --row-ic: 40px; --badge: 38px; --chip-h: 40px;
+  --acc-w: 74%; --acc-h: 128px; --bar-h: 8px; --dot: 6px; --dot-on: 18px; --check: 30px;
+
+  /* motion */
+  --dur-fast: 120ms; --dur: 260ms; --dur-slow: 480ms; --dur-count: 800ms; --stagger: 50ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.34, 1.4, .64, 1);
+  --press-scale: .96; --press-card: .985; --rise-y: 10px;
+
+  /* colours (light, navy and gold) */
+  --bg: #f6f6fa; --card: #ffffff; --surface-2: #f0f1f7; --text: #141626; --muted: #63677e; --line: #e8e9f1;
+  --accent: #1e2246; --accent2: #e9ecfb; --on-accent: #ffffff;
+  --gold: #e3b950; --gold-2: #f3d887; --gold-ink: #2a2006;
+  --red: #c2402f; --green: #138a5a; --amber: #a86b06; --amberbg: #fdf1dc; --greenbg: rgba(19, 138, 90, .14); --redbg: rgba(194, 64, 47, .12);
+  --grad: linear-gradient(150deg, #434aa0 0%, #1e2246 55%, #121430 100%); --hero-text: #ffffff;
+  --hero-chip: rgba(255, 255, 255, .14); --hero-line: rgba(255, 255, 255, .18); --hero-sheen: rgba(255, 255, 255, .09); --hero-glow: rgba(227, 185, 80, .22);
+  --toast-bg: #1b1e3a; --toast-text: #ffffff; --toast-btn: rgba(255, 255, 255, .16);
+
+  --shadow-sm: 0 1px 2px rgba(20, 22, 50, .05), 0 2px 8px rgba(20, 22, 50, .05);
+  --shadow: 0 2px 6px rgba(20, 22, 50, .05), 0 10px 26px rgba(20, 22, 50, .08);
+  --shadow-hero: 0 14px 32px rgba(30, 34, 70, .28), 0 3px 10px rgba(30, 34, 70, .16);
+  --shadow-pop: 0 10px 34px rgba(12, 14, 32, .28);
+  --acc-shadow: rgba(30, 34, 70, .35);
+  --glass: rgba(255, 255, 255, .8); --glass-line: rgba(20, 22, 50, .07); --glass-blur: saturate(180%) blur(20px);
+  --backdrop: rgba(12, 14, 32, .4);
+  --focus: var(--accent); --focus-w: 2px;
+
+  /* bank card colours */
+  --plain-bg: #5b6474; --plain-fg: #ffffff; --card-bg: #1e2246; --card-fg: #ffffff; --logo-chip: #ffffff;
+
+  --safe-b: env(safe-area-inset-bottom, 0px); --safe-t: env(safe-area-inset-top, 0px);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --surface-2: #23274f;
+  --red: #ff8a78; --green: #5fd38d; --amber: #f5b84d; --amberbg: rgba(245, 184, 77, .16); --greenbg: rgba(95, 211, 141, .16); --redbg: rgba(255, 138, 120, .14);
+  --toast-bg: #2b2f63;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+  --shadow-hero: 0 16px 40px rgba(0, 0, 0, .5);
+  --shadow-pop: 0 12px 40px rgba(0, 0, 0, .55);
+  --glass: rgba(22, 25, 54, .82); --glass-line: rgba(255, 255, 255, .07);
+  --backdrop: rgba(0, 0, 0, .55);
+  --card-bg: #2b2f63; --plain-bg: #3f4660;
+  --focus: var(--gold);
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 1ms; --dur: 1ms; --dur-slow: 1ms; --dur-count: 1ms; --stagger: 0ms; --press-scale: 1; --press-card: 1; --rise-y: 0px; }
+}
