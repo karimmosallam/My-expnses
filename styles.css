@@ -220,3 +220,21 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .tm-strip { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: rgba(255, 255, 255, .55); border-radius: 14px; padding: 9px 12px; margin-top: 12px; font-size: 14px; }
 .tm-strip span { font-size: 12.5px; opacity: .8; }
 :root[data-theme="dark"] .tm-strip { background: rgba(255, 255, 255, .12); }
+
+/* accounts as small bank cards */
+.acards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.acard { position: relative; overflow: hidden; aspect-ratio: 1.586; border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column; justify-content: space-between;
+  background: var(--abg, #64748b); color: var(--afg, #fff); box-shadow: 0 4px 14px rgba(0, 0, 0, .16); cursor: pointer; min-width: 0; }
+.acard::after { content: ""; position: absolute; inset-inline-start: -30%; top: -60%; width: 90%; height: 160%; border-radius: 50%; background: rgba(255, 255, 255, .08); pointer-events: none; }
+.acard.ac-plain { --abg: #5b6474; }
+.acard.ac-cash { background: var(--grad); color: var(--hero-text); --amk: var(--hero-text); }
+.ac-top { display: flex; justify-content: space-between; align-items: center; direction: ltr; position: relative; z-index: 1; }
+.ac-mark { font-weight: 800; font-size: 14px; letter-spacing: .6px; color: var(--amk, currentColor); display: flex; }
+.ac-mark svg.i { width: 18px; height: 18px; }
+.ac-chip { width: 24px; height: 17px; border-radius: 4px; background: linear-gradient(135deg, #f3d887, #c49a35); opacity: .95; }
+.ac-bal { font-size: clamp(14px, 4.4vw, 18px); font-weight: 800; position: relative; z-index: 1; white-space: nowrap; line-height: 1.2; }
+.ac-lbl { display: block; font-size: 11px; }
+.ac-c { font-size: 11.5px; font-weight: 600; opacity: .8; }
+.ac-bottom { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11.5px; opacity: .9; position: relative; z-index: 1; }
+.ac-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ac-num { direction: ltr; letter-spacing: 1px; flex: 0 0 auto; }

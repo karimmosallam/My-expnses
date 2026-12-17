@@ -44,7 +44,19 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     return c.name;
   }
   function subName(s) { return LANG === 'en' && SUB_EN[s] ? SUB_EN[s] : s; }
-  function accLabel(a) { return LANG === 'en' && ACC_EN[a.name] ? ACC_EN[a.name] : a.name; }
+  // In English, an account of a known bank shows the bank's short name (NBE 1 and NBE 2 when there are two), unless the user typed an English name
+  const BANK_EN = { CIB: 'CIB', NBE: 'NBE', BM: 'Banque Misr' };
+  function bankEn(a) {
+    const base = BANK_EN[a.bank];
+    if (a.type === 'card') return base + ' credit card';
+    const same = S.accounts.filter(x => x.bank === a.bank && x.type === a.type);
+    return same.length > 1 ? base + ' ' + (same.indexOf(a) + 1) : base;
+  }
+  function accLabel(a) {
+    if (LANG !== 'en') return a.name;
+    if (a.bank && BANK_EN[a.bank] && (ACC_EN[a.name] || /[\u0600-\u06FF]/.test(a.name || ''))) return bankEn(a);
+    return ACC_EN[a.name] || a.name;
+  }
 
   // ---------- basics ----------
   function today() { return C.dateKey(new Date()); }
@@ -107,11 +119,25 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const col = catColor(c.id);
     return '<div class="' + (cls || 'ic') + '" style="--c:' + col + ';--tint:' + tint(col, isDark() ? 0.22 : 0.14) + '">' + (ICONS[c.id] ? ic(c.id) : esc(c.icon || '•')) + '</div>';
   }
-  const BANK_COL = { CIB: '#1d4ed8', NBE: '#15803d', BM: '#b91c1c' };
+  // bank colours: CIB light teal, NBE dark green with gold, Banque Misr dark grey with gold
+  const BANK_STYLE = { CIB: { bg: '#8fd8cd', fg: '#073f39', mk: '#073f39' }, NBE: { bg: '#0d4f2e', fg: '#ffffff', mk: '#e3b950' }, BM: { bg: '#3b3e44', fg: '#ffffff', mk: '#e3b950' } };
+  const BANK_MARK = { CIB: 'CIB', NBE: 'NBE', BM: 'BM' };
   function acctBadge(a) {
-    if (a.bank && BANK_COL[a.bank]) return '<div class="bank" style="--bc:' + BANK_COL[a.bank] + '">' + a.bank + '</div>';
+    const bs = a.bank && BANK_STYLE[a.bank];
+    if (bs) return '<div class="bank" style="--bc:' + bs.bg + ';color:' + bs.mk + '">' + BANK_MARK[a.bank] + '</div>';
     return '<div class="bank" style="--bc:#64748b">' + ic(a.type === 'cash' ? 'cash' : a.type === 'card' ? 'card' : 'bank') + '</div>';
+  }  // an account as a small bank card: bank mark, balance, name and the last 4 digits saved on the phone
+  function acctCard(a, amountHTML, action) {
+    const bs = a.bank && BANK_STYLE[a.bank];
+    const cls = bs ? 'acard' : a.type === 'cash' ? 'acard ac-cash' : 'acard ac-plain';
+    const style = bs ? ' style="--abg:' + bs.bg + ';--afg:' + bs.fg + ';--amk:' + bs.mk + '"' : '';
+    const d = (a.type === 'card' ? (a.cardDigits[0] || a.digits[0]) : a.digits[0]) || ''; // a debit card can be shared by two accounts, so a bank tile shows only its own account digits
+    const mark = bs ? BANK_MARK[a.bank] : ic(a.type === 'cash' ? 'cash' : a.type === 'card' ? 'card' : 'bank', 'sm');
+    return '<div class="' + cls + '"' + style + ' data-action="' + action + '" data-id="' + a.id + '"><div class="ac-top"><span class="ac-mark">' + mark + '</span>' +
+      (a.type === 'cash' ? '' : '<span class="ac-chip"></span>') + '</div><div class="ac-bal">' + amountHTML + '</div>' +
+      '<div class="ac-bottom"><span class="ac-name">' + esc(accLabel(a)) + '</span>' + (d ? '<span class="ac-num">•••• ' + esc(String(d).slice(-4)) + '</span>' : '') + '</div></div>';
   }
+
   // palette per main colour: [bg, card, text, muted, line, accent, accent2, gradient, hero text, shadow colour]
   const ACCENTS = {
     violet: { name: ['بنفسجي', 'Violet'], sw: '#6a4df5',
@@ -350,9 +376,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     h += sec('home-money', '<h2>' + L('الكاش والحسابات', 'Cash & accounts') + '</h2><span class="muted small">' + L('الكاش ', 'Cash ') + money(cash) + '</span>',
       '<div class="row"><div><div class="muted">' + L('الكاش الباقي معاك', 'Cash you have left') + '</div><div class="big" style="font-size:26px">' + cur(cash) + '</div></div>' +
       '<div style="display:flex;flex-direction:column;gap:6px"><button data-action="withdraw">' + L('سحبت فلوس', 'I withdrew cash') + '</button>' + (cash > 0 ? '<button class="btn-ghost" data-action="zeroCash">' + L('صفّر الباقي', 'Zero the rest') + '</button>' : '') + '</div></div>' +
-      '<div class="list" style="margin-top:8px">' + S.accounts.filter(a => a.type !== 'card').map(a =>
-        '<div class="item" data-action="showAccount" data-id="' + a.id + '">' + acctBadge(a) + '<div class="tx"><b>' + esc(accLabel(a)) + '</b>' +
-        (a.digits.length ? '<span class="ltr">…' + esc(a.digits.join(' / ')) + '</span>' : '') + '</div><div class="am">' + cur(bal[a.id]) + '</div></div>').join('') + '</div>');
+      '<div class="acards">' + S.accounts.filter(a => a.type !== 'card').map(a => acctCard(a, money(bal[a.id]) + ' <span class="ac-c">' + cu() + '</span>', 'showAccount')).join('') + '</div>');
     return h;
   }
   // all the money on Home: banks, cash, grand total and what is left after the card debt; a tap lists each account
@@ -366,8 +390,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   }
   function openMoney() {
     const bal = C.balances(S);
-    openSheet('<h2>' + L('رصيد كل حساب', 'Each account\'s balance') + '</h2><div class="list">' + S.accounts.map(a =>
-      '<div class="item" data-action="moneyAcc" data-id="' + a.id + '">' + acctBadge(a) + '<div class="tx"><b>' + esc(accLabel(a)) + '</b>' + (a.type === 'card' ? '<span>' + L('مديونية', 'debt') + '</span>' : '') + '</div><div class="am">' + cur(a.type === 'card' ? Math.max(0, -bal[a.id]) : bal[a.id]) + '</div></div>').join('') +
+    openSheet('<h2>' + L('رصيد كل حساب', 'Each account\'s balance') + '</h2><div class="acards">' + S.accounts.map(a =>
+      acctCard(a, (a.type === 'card' ? '<span class="ac-c ac-lbl">' + L('مديونية', 'Debt') + '</span>' + money(Math.max(0, -bal[a.id])) : money(bal[a.id])) + ' <span class="ac-c">' + cu() + '</span>', 'moneyAcc')).join('') +
       '</div><div class="btns"><button data-action="closeSheet">' + L('تمام', 'OK') + '</button></div>');
   }
   // start of the month: shown from the day this month's salary arrives, for a week, until "OK"
@@ -610,7 +634,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     h += goalCardHTML();
     h += '<div class="card"><h2>' + L('العربية', 'Car') + '</h2><div class="row"><span>' + L('إجمالي العربية', 'Car total') + '</span><b>' + cur(r.carTotal) + '</b></div>' + (r.carBySub.length ? '<div class="list">' + r.carBySub.map(c => '<div class="item"><div class="tx"><b>' + esc(subName(c.sub)) + '</b></div><div class="am">' + cur(c.amount) + '</div></div>').join('') + '</div>' : '<div class="muted small">' + L('مفيش مصاريف عربية الشهر ده.', 'No car spending this month.') + '</div>') + '</div>';
     h += '<div class="card"><h2>' + L('كل حساب', 'Each account') + '</h2><table><tr><th>' + L('الحساب', 'Account') + '</th><th class="num">' + L('دخل', 'In') + '</th><th class="num">' + L('خرج', 'Out') + '</th><th class="num">' + L('الرصيد آخر الشهر', 'End balance') + '</th></tr>' +
-      r.accounts.map(a => '<tr><td>' + esc(LANG === 'en' && ACC_EN[a.name] ? ACC_EN[a.name] : a.name) + '</td><td class="num in">' + money(a.in) + '</td><td class="num out">' + money(a.out) + '</td><td class="num">' + (a.type === 'card' ? L('مديونية ', 'debt ') + money(Math.max(0, -a.end)) : money(a.end)) + '</td></tr>').join('') + '</table></div>';
+      r.accounts.map(a => '<tr><td>' + esc(accLabel(acc(a.id) || a)) + '</td><td class="num in">' + money(a.in) + '</td><td class="num out">' + money(a.out) + '</td><td class="num">' + (a.type === 'card' ? L('مديونية ', 'debt ') + money(Math.max(0, -a.end)) : money(a.end)) + '</td></tr>').join('') + '</table></div>';
     h += '<button class="btn-block" data-action="exportCSV">' + L('⬇️ تصدير الشهر لملف إكسل', '⬇️ Export the month to a spreadsheet') + '</button>';
     return h;
   }
