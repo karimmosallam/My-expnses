@@ -420,6 +420,24 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
 
   // ----- home -----
   // the Wallet look: hero card with the month bar, two tiles, account cards that swipe, latest activity; the round + in the tab bar adds
+  // newest first by date; on the same date and time, the one added last comes first
+  // the order entries were added; a fee sits just under the entry it belongs to
+  function txOrder() {
+    const m = new Map(); S.txs.forEach((t, i) => m.set(t.id, i));
+    const at = t => !t || !m.has(t.id) ? -1 : (t.feeOf && m.has(t.feeOf) ? m.get(t.feeOf) - 0.5 : m.get(t.id));
+    return at;
+  }
+  function newestFirst(list, key) {
+    const at = txOrder(), get = key || (x => x);
+    return list.sort((a, b) => b.date.localeCompare(a.date) || at(get(b)) - at(get(a)));
+  }
+  // an edited entry goes back to where it was in the list, with its fee right after it
+  function keepPlace(at, txs) {
+    if (at < 0) return;
+    txs = txs.filter(Boolean);
+    S.txs = S.txs.filter(t => !txs.includes(t));
+    S.txs.splice(Math.min(at, S.txs.length), 0, ...txs);
+  }
   function homeHTML() {
     const t = today(), ym = C.ymOf(t);
     const rep = C.monthReport(S, ym, t);
@@ -438,7 +456,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const owed = C.lendTotals(S);
     if (owed.work > 0 || owed.person > 0) h += '<button class="btn-block owed-line" data-action="openOwed">' + [owed.work > 0 ? L('مع الشركة ', 'With the company ') + money(owed.work) : '', owed.person > 0 ? L('عند الناس ', 'Owed by people ') + money(owed.person) : ''].filter(Boolean).join(' · ') + '</button>';
     h += walletHTML(bal, cash);
-    const last = S.txs.filter(x => x.type !== 'adjust').slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+    // the last 5 entries added, newest first, whatever date they carry
+    const at = txOrder();
+    const last = S.txs.filter(x => x.type !== 'adjust').sort((a, b) => at(b) - at(a)).slice(0, 5);
     h += '<div class="sec-head"><h2>' + L('آخر الحركات', 'Latest activity') + '</h2><button class="btn-ghost" data-action="tab" data-tab="txs">' + L('كل الحركات', 'All') + '</button></div>' +
       '<div class="card">' + (last.length ? '<div class="list">' + last.map(txRow).join('') + '</div>' : '<div class="empty">' + L('لسه مفيش حركات. دوس + علشان تسجّل أول مصروف.', 'No activity yet. Tap + to add your first expense.') + '</div>') + '</div>';
     return h;
@@ -583,7 +603,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       rows = rows.filter(r => r.tx ? ((r.tx.type === 'expense' || r.tx.type === 'refund') && r.tx.cat === txCatFilter) : txCatFilter === 'inst');
       sum = C.round2(rows.reduce((s, r) => s + (r.tx ? (r.tx.type === 'refund' ? -r.tx.amount : r.tx.amount + (r.tx.fee || 0)) : r.inst.amount), 0));
     }
-    rows.sort((a, b) => b.date.localeCompare(a.date));
+    newestFirst(rows, r => r.tx);
     let h = monthNav();
     h += '<select id="accFilter"><option value="all">' + L('كل الحسابات', 'All accounts') + '</option>' + S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === txAccountFilter ? ' selected' : '') + '>' + esc(accLabel(a)) + '</option>').join('') + '</select>';
     if (txCatFilter) h += '<div class="row" style="margin-top:8px"><span class="filterchip">' + esc(catName(cat(txCatFilter))) + ' <button class="btn-ghost" style="padding:0;min-height:0" data-action="clearCat" aria-label="' + L('شيل الفلتر', 'Clear filter') + '">' + ic('close', 'sm') + '</button></span><b>' + cur(sum) + '</b></div>';
@@ -653,7 +673,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     h += '</div><div class="legend"><span><i class="mk-inst"></i>' + L('أقساط', 'Instalments') + '</span><span><i class="mk-fixed"></i>' + L('ثابت', 'Fixed') + '</span><span><i class="mk-card"></i>' + L('سداد الكارت', 'Card due') + '</span><span><i class="mk-stmt"></i>' + L('قفل الكشف', 'Statement day') + '</span></div></div>';
     if (sel) {
       const day = cal.days.find(x => x.date === sel);
-      const txs = S.txs.filter(x => x.date.slice(0, 10) === sel).sort((a, b) => b.date.localeCompare(a.date));
+      const txs = newestFirst(S.txs.filter(x => x.date.slice(0, 10) === sel));
       const insts = C.instalmentEntries(S, month, t).filter(e => e.date.slice(0, 10) === sel);
       const mkText = m => m.kind === 'fixed' ? m.name + ' · ' + fmt(m.amount) + (m.done ? ' ✓' : '') : m.kind === 'inst' ? L('أقساط ', 'Instalments ') + fmt(m.amount) + (m.count > 1 ? ' (' + m.count + ')' : '') :
         m.kind === 'card' ? L('ميعاد سداد الكارت', 'Card payment due') + (m.amount != null ? ' · ' + fmt(m.amount) : '') : L('قفل كشف الكارت', 'Card statement closes');
@@ -1237,8 +1257,10 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const tx = { id: d.editingId || C.uid(), type: 'repay', ofId: d.ofId, amount: d.amount, accountId: d.accountId, date: d.date, note: d.note || '', source: d.source || 'manual' };
     if (d.ref) tx.ref = d.ref;
     if (d.smsHash) tx.smsHash = d.smsHash;
+    const place = d.editingId ? S.txs.findIndex(t => t.id === d.editingId) : -1;
     if (d.editingId) { const old = S.txs.find(t => t.id === d.editingId); ['ref', 'smsHash'].forEach(k => { if (old && old[k] != null && tx[k] == null) tx[k] = old[k]; }); removeTx(d.editingId); }
     addTx(tx);
+    keepPlace(place, [tx]);
     if (d.smsHash) S.smsLog[d.smsHash] = nowKey();
     save(); closeSheet(); render();
     done((d.editingId ? L('اتعدلت', 'Updated') : L('رجع ', 'Back ') + fmt(tx.amount)) + (chk.closes ? L('، والبند اتقفل', ', item closed') : L('، والباقي ', ', left ') + fmt(chk.left)));
@@ -1326,13 +1348,15 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (d.type === 'transfer') { tx.toAccountId = d.toAccountId; if (d.pairedIn) tx.pairedIn = true; }
     if (d.ref) tx.ref = d.ref;
     if (d.smsHash) tx.smsHash = d.smsHash;
+    const place = d.editingId ? S.txs.findIndex(t => t.id === d.editingId) : -1;
     if (d.editingId) {
       const old = S.txs.find(t => t.id === d.editingId);
       ['ref', 'smsHash', 'pairedIn', 'source', 'feeOf'].forEach(k => { if (old && old[k] != null && tx[k] == null) tx[k] = old[k]; });
       removeTx(d.editingId, true); // money that came back for a work expense or loan stays
     }
     addTx(tx);
-    if (!inlineFee && feeAmt > 0) addTx(C.makeFeeTx(tx, feeAmt, tx.accountId));
+    const feeTx = !inlineFee && feeAmt > 0 ? addTx(C.makeFeeTx(tx, feeAmt, tx.accountId)) : null;
+    keepPlace(place, [tx, feeTx]);
     if (d.pairWithMark) { const p = S.txs.find(t => t.id === d.pairWithMark); if (p) p.pairedIn = true; }
     if (d.smsHash) S.smsLog[d.smsHash] = nowKey();
     if (d.quickLabel && tx.cat) Object.assign(S.words, C.learnWords(d.quickLabel, tx.cat, tx.sub));
@@ -1348,7 +1372,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const chkId = tx.type === 'transfer' && d.incoming ? tx.toAccountId : tx.accountId;
     const chkAcc = acc(chkId);
     if (bc != null && !d.editingId && chkAcc && chkAcc.type === 'bank') {
-      const later = S.txs.some(t => t.id !== tx.id && t.date > tx.date && C.txEffects(t).some(e => e[0] === chkId));
+      // a message with no time could be from any hour of its day, so anything else that day counts as later
+      const noTime = d.parsed && d.parsed.noTime;
+      const later = S.txs.some(t => t.id !== tx.id && (noTime ? t.date.slice(0, 10) >= tx.date.slice(0, 10) : t.date > tx.date) && C.txEffects(t).some(e => e[0] === chkId));
       const mine = C.balances(S, tx.date)[chkId];
       // a small gap right after a withdrawal or InstaPay transfer, on the account the message is about, with the message lower: probably a fee
       const pk = d.parsed ? d.parsed.kind : '';

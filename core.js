@@ -202,6 +202,8 @@
     let hh = 12, mm = 0;
     const tm = t.match(/(?:^|[^0-9])([0-9]{1,2}):([0-9]{2})(?![0-9])/);
     if (tm && +tm[1] < 24 && +tm[2] < 60) { hh = +tm[1]; mm = +tm[2]; }
+    // no time in the message and the date is today: use the time it was added, so it shows on top of today
+    else if (y === now.getFullYear() && mo === now.getMonth() + 1 && d === now.getDate()) { hh = now.getHours(); mm = now.getMinutes(); }
     return y + '-' + pad(mo) + '-' + pad(d) + 'T' + pad(hh) + ':' + pad(mm);
   }
   function cleanName(s) {
@@ -256,6 +258,7 @@
     const ref = t.match(/(?:مرجعي|المرجع|مرجع|ref(?:erence)?(?:\s*no)?\.?)\s*[:#]?\s*([A-Za-z0-9]{4,})/i);
     if (ref) r.ref = ref[1];
     r.date = parseDateFrom(t, now);
+    r.noTime = !!r.date && !/(?:^|[^0-9])([0-9]{1,2}):([0-9]{2})(?![0-9])/.test(t);
     const bal = tA.match(new RegExp('(?:الرصيد المتاح|الرصيد الحالي|الرصيد|available balance|avail\\.? bal\\.?|balance)\\s*(?:هو|is)?\\s*:?\\s*(?:EGP|LE|جم)?\\s*' + AMT, 'i'));
     if (bal) r.balance = toNum(bal[1]);
 
@@ -1210,7 +1213,7 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-17g';
+  const APP_VERSION = '2026-12-17h';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
     cardCycle, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, isSpendAcc, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
