@@ -427,8 +427,13 @@
   }
   function matchAccount(state, p) {
     const accs = state.accounts;
-    if (p.cardDigits) { const a = accs.find(a => digitsMatch(a.cardDigits, p.cardDigits)); if (a) return { id: a.id, sure: true }; }
-    if (p.accountDigits) { const a = accs.find(a => digitsMatch(a.digits, p.accountDigits)); if (a) return { id: a.id, sure: true }; }
+    // the same digits on more than one account (two accounts in one bank can show the same number): do not guess, ask
+    const byDigits = (field, dg) => { const m = accs.filter(a => digitsMatch(a[field], dg)); return m.length === 1 ? { id: m[0].id, sure: true } : m.length > 1 ? { id: null, sure: false, guessed: false, multi: true, options: m.map(a => a.id) } : null; };
+    const rc = p.cardDigits ? byDigits('cardDigits', p.cardDigits) : null;
+    if (rc && rc.sure) return rc;
+    const ra = p.accountDigits ? byDigits('digits', p.accountDigits) : null;
+    if (ra && (ra.sure || !rc)) return ra;
+    if (rc) return rc;
     let cands = accs.filter(a => a.type !== 'cash');
     if (p.bank) { const b = cands.filter(a => a.bank === p.bank); if (b.length) cands = b; }
     if (p.isCredit || p.kind === 'statement') { const c = cands.filter(a => a.type === 'card'); if (c.length) cands = c; }
@@ -476,7 +481,7 @@
   // A fixed expense only takes the fee saved with it, never an extra 3%.
   function draftFee(state, d) {
     const exp = d.type === 'expense';
-    if (!(d.amount > 0) || !(exp || d.type === 'transfer') || d.incoming || d.source === 'fee' || d.feeOf) return 0;
+    if (!(d.amount > 0) || !(exp || d.type === 'transfer' || d.type === 'lend') || d.incoming || d.source === 'fee' || d.feeOf) return 0;
     const st = state.settings, from = account(state, d.accountId), to = exp ? null : account(state, d.toAccountId);
     if (to && (to.type === 'cash' || to.type === 'card')) return 0;
     if (d.feePick === 'insta') return instapayFee(d.amount, st);
@@ -493,7 +498,37 @@
     const modes = t.fixedId ? [{}, { feePick: 'fx' }, { feePick: 'insta' }] : [{}, { fxLate: true }, { instapay: true }, { feePick: 'fx' }];
     return modes.find(m => draftFee(state, Object.assign({}, t, m)) === round2(fee)) || byHand;
   }
-  function removeTxAndFees(txs, id) { return txs.filter(t => t.id !== id && t.feeOf !== id); }
+  // keepRepays: editing a work expense or loan keeps the money that came back for it
+  function removeTxAndFees(txs, id, keepRepays) { return txs.filter(t => t.id !== id && t.feeOf !== id && (keepRepays || t.ofId !== id)); }
+
+  // ---------- money that comes back: work expenses (lendKind 'work') and loans to people (lendKind 'person') ----------
+  // A 'lend' leaves the account but is not spending; a 'repay' (ofId = the lend) brings money back into an account.
+  function repaidOf(state, id) { let s = 0; for (const t of state.txs) if (t.type === 'repay' && t.ofId === id) s += round2(t.amount); return round2(s); }
+  function lendLeft(state, id) { const l = state.txs.find(t => t.id === id && t.type === 'lend'); return l ? round2(Math.max(0, round2(l.amount) - repaidOf(state, id))) : 0; }
+  function lendKindOf(t) { return t && t.lendKind === 'person' ? 'person' : 'work'; }
+  function openLends(state, kind) {
+    const out = [];
+    for (const t of state.txs) if (t.type === 'lend' && (!kind || lendKindOf(t) === kind)) {
+      const repaid = repaidOf(state, t.id), left = round2(round2(t.amount) - repaid);
+      if (left > 0.005) out.push({ tx: t, repaid, left });
+    }
+    return out.sort((a, b) => a.tx.date.localeCompare(b.tx.date));
+  }
+  function lendTotals(state) {
+    const r = { work: 0, person: 0 };
+    for (const o of openLends(state)) r[lendKindOf(o.tx)] = round2(r[lendKindOf(o.tx)] + o.left);
+    return r;
+  }
+  // checks a repayment before it is saved; editingId = the repayment being edited (its old amount does not count)
+  function repayCheck(state, lendId, amount, editingId) {
+    const l = state.txs.find(t => t.id === lendId && t.type === 'lend');
+    if (!l) return { ok: false, reason: 'missing' };
+    const a = round2(amount); if (!(a > 0)) return { ok: false, reason: 'amount' };
+    const old = editingId ? state.txs.find(t => t.id === editingId && t.type === 'repay' && t.ofId === lendId) : null;
+    const left = round2(round2(l.amount) - repaidOf(state, lendId) + (old ? round2(old.amount) : 0));
+    if (a > left + 0.005) return { ok: false, reason: 'more', left };
+    return { ok: true, left: round2(left - a), closes: left - a <= 0.005 };
+  }
 
   // ---------- balances ----------
   function txEffects(tx) {
@@ -505,6 +540,8 @@
       case 'refund': return [[tx.accountId, amt]];
       case 'transfer': return [[tx.accountId, -amt], [tx.toAccountId, amt]];
       case 'adjust': return [[tx.accountId, amt]];
+      case 'lend': return [[tx.accountId, -amt]];
+      case 'repay': return [[tx.accountId, amt]];
       default: return [];
     }
   }
@@ -673,6 +710,12 @@
       Math.abs(new Date(x.date).getTime() - t0) <= 3 * 86400000) || null;
   }
   // an income already recorded on the destination that is really this internal transfer
+  // money back for a work expense or loan already recorded by hand (same account, same amount, within 3 days)
+  function findRepayFor(state, accountId, amount, date) {
+    const t0 = new Date(date).getTime();
+    return state.txs.find(x => x.type === 'repay' && (!accountId || x.accountId === accountId) && Math.abs(x.amount - amount) < 0.01 &&
+      Math.abs(new Date(x.date).getTime() - t0) <= 3 * 86400000) || null;
+  }
   function findIncomeForInternal(state, toAccountId, amount, date) {
     const t0 = new Date(date).getTime();
     return state.txs.find(x => x.type === 'income' && x.incomeKind !== 'salary' && x.accountId === toAccountId && Math.abs(x.amount - amount) < 0.01 &&
@@ -722,7 +765,8 @@
       const d = dayOf(tx);
       if (d <= from || d > to) continue;
       if (tx.type === 'expense') sum += round2(tx.amount) + round2(tx.fee || 0);
-      else if (tx.type === 'refund') sum -= round2(tx.amount);
+      else if (tx.type === 'lend') sum += round2(tx.amount); // paid by card for work or for someone: still on the statement
+      else if (tx.type === 'refund' || tx.type === 'repay') sum -= round2(tx.amount);
     }
     return round2(sum);
   }
@@ -870,7 +914,7 @@
     const tokens = text.split(' ');
     const out = [];
     for (const tx of state.txs) {
-      const hay = normArabic(normDigits([tx.merchant, tx.note, tx.sub, tx.cat ? catById(state, tx.cat).name : '', (account(state, tx.accountId) || {}).name, TYPE_NAMES[tx.type], extra ? extra(tx) : ''].join(' ')));
+      const hay = normArabic(normDigits([tx.merchant, tx.note, tx.sub, tx.cat ? catById(state, tx.cat).name : '', (account(state, tx.accountId) || {}).name, typeName(tx), tx.type === 'repay' ? lendName(state, tx.ofId) : '', extra ? extra(tx) : ''].join(' ')));
       const amt = String(round2(Math.abs(tx.amount)));
       const ok = tokens.every(tk => hay.includes(tk) || (/^[0-9][0-9.]*$/.test(tk) && amt.startsWith(tk)));
       if (ok) out.push(tx);
@@ -926,14 +970,16 @@
 
   // ---------- CSV ----------
   function csvCell(v) { v = v == null ? '' : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
-  const TYPE_NAMES = { expense: 'مصروف', income: 'دخل', transfer: 'تحويل بين حساباتي', refund: 'مرتجع', adjust: 'تصحيح رصيد' };
+  const TYPE_NAMES = { expense: 'مصروف', income: 'دخل', transfer: 'تحويل بين حساباتي', refund: 'مرتجع', adjust: 'تصحيح رصيد', lend: 'مصروف شغل أو سلفة', repay: 'فلوس رجعتلي' };
+  function lendName(state, id) { const l = state.txs.find(t => t.id === id); return l ? (l.merchant || l.note || '') : ''; }
+  function typeName(t) { return t.type === 'lend' ? (lendKindOf(t) === 'person' ? 'سلفة' : 'مصروف شغل هيرجع') : (TYPE_NAMES[t.type] || t.type); }
   function monthCSV(state, ym, today) {
     const rows = [['التاريخ', 'النوع', 'المبلغ', 'مصاريف تحويل عملة', 'الحساب', 'إلى حساب', 'البند', 'بند العربية', 'المتجر أو الشخص', 'ملاحظة', 'ثابت']];
     if (LANG === 'en') rows[0] = ['Date', 'Type', 'Amount', 'FX fee', 'Account', 'To account', 'Category', 'Car sub-category', 'Merchant or person', 'Note', 'Fixed'];
     const accName = id => (account(state, id) || {}).name || '';
     const txs = state.txs.filter(t => ymOf(t.date) === ym).sort((a, b) => a.date.localeCompare(b.date));
-    for (const t of txs) rows.push([t.date.replace('T', ' '), TYPE_NAMES[t.type] || t.type, t.amount, t.fee || '', accName(t.accountId), accName(t.toAccountId),
-      t.cat ? catById(state, t.cat).name : (t.type === 'income' ? (t.incomeKind === 'salary' ? 'مرتب' : 'فلوس واصلة') : ''), t.sub || '', t.merchant || '', t.note || '', t.type === 'expense' && isFixedTx(state, t) ? 'نعم' : '']);
+    for (const t of txs) rows.push([t.date.replace('T', ' '), typeName(t), t.amount, t.fee || '', accName(t.accountId), accName(t.toAccountId),
+      t.cat ? catById(state, t.cat).name : (t.type === 'income' ? (t.incomeKind === 'salary' ? 'مرتب' : 'فلوس واصلة') : ''), t.sub || '', t.type === 'repay' ? lendName(state, t.ofId) : (t.merchant || ''), t.note || '', t.type === 'expense' && isFixedTx(state, t) ? 'نعم' : '']);
     for (const e of instalmentEntries(state, ym, today)) rows.push([e.date.slice(0, 10), 'قسط', e.amount, '', accName(e.accountId), '', catById(state, 'inst').name, '', e.merchant, 'قسط ' + e.n, 'نعم']);
     return '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
   }
@@ -1032,11 +1078,11 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-16a';
+  const APP_VERSION = '2026-12-17a';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
     cardCycle, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
-    catById, account, matchAccount, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
-    monthReport, fixedStatus, suggestFixed, paidFixed, findDuplicate, findInternalPair, findIncomeForInternal, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
+    catById, account, matchAccount, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, repaidOf, lendLeft, lendKindOf, openLends, lendTotals, repayCheck, typeName, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
+    monthReport, fixedStatus, suggestFixed, paidFixed, findDuplicate, findInternalPair, findIncomeForInternal, findRepayFor, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
 });
