@@ -369,7 +369,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       '<div class="hero-n">' + money(rep.total) + ' <span class="hero-c">' + cu() + '</span></div>' +
       '<button class="hero-pay" data-action="openPay">' + ic('calendar', 'sm') + ' ' + L('لسه هتدفع الشهر ده', 'Still to pay this month') + ' ' + money(still.total) + ' ' + cu() + '</button>' +
       (still.total > 0 ? '<div class="muted small" style="margin-top:6px">' + L('ثابت ', 'Fixed ') + money(still.fixed) + (still.card > 0 ? ' · ' + L('الكارت ', 'Card ') + money(still.card) : '') + '</div>' : '') + '</div>';
-    h += totalCardHTML();
+    h += totalCardHTML() + spendCardHTML();
     h += '<button class="btn-add" data-action="openAdd">' + ic('plus') + ' ' + L('سجّل مصروف', 'Add expense') + '</button>';
     const owed = C.lendTotals(S);
     if (owed.work > 0 || owed.person > 0) h += '<button class="btn-block owed-line" data-action="openOwed">' + [owed.work > 0 ? L('مع الشركة ', 'With the company ') + money(owed.work) : '', owed.person > 0 ? L('عند الناس ', 'Owed by people ') + money(owed.person) : ''].filter(Boolean).join(' · ') + '</button>';
@@ -390,6 +390,21 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     return '<div class="card hero tm tm2" data-action="openMoney"><div class="tm-split"><div><div class="muted">' + L('البنوك', 'Banks') + '</div><div class="tm-n">' + money(m.banks) + ' <span class="hero-c">' + cu() + '</span></div></div>' +
       '<div><div class="muted">' + L('الكاش', 'Cash') + '</div><div class="tm-n">' + money(m.cash) + ' <span class="hero-c">' + cu() + '</span></div></div></div>' +
       '<div class="tm-strip"><b>' + L('المجموع ', 'Total ') + money(m.total) + ' ' + cu() + '</b>' + (after ? '<span>' + after + '</span>' : '') + '</div></div>';
+  }
+  // what he has in hand to spend this month: cash + the accounts marked "I spend from it"; a tap lists them
+  function spendCardHTML() {
+    const m = C.totalMoney(S);
+    const banks = S.accounts.filter(a => a.type === 'bank' && m.spendIds.includes(a.id));
+    const sub = [L('الكاش', 'Cash')].concat(banks.map(a => '<bdi>' + esc(accLabel(a)) + '</bdi>')).join(L(' + ', ' + '));
+    return '<div class="card spendc" data-action="openSpend"><div class="row"><div><div class="muted">' + L('معاك تصرف منه', 'Money to spend') + '</div><div class="muted small">' + sub + '</div></div>' +
+      '<div class="spend-n">' + money(m.spend) + ' <span class="hero-c">' + cu() + '</span></div></div></div>';
+  }
+  function openSpend() {
+    const bal = C.balances(S), m = C.totalMoney(S);
+    openSheet('<h2>' + L('معاك تصرف منه', 'Money to spend') + ' ' + money(m.spend) + ' ' + cu() + '</h2><div class="acards">' + S.accounts.filter(a => m.spendIds.includes(a.id)).map(a =>
+      acctCard(a, money(bal[a.id]) + ' <span class="ac-c">' + cu() + '</span>', 'moneyAcc')).join('') +
+      '</div><p class="muted small">' + L('الكاش بيتحسب دايمًا. علشان تضيف حساب أو تشيله، افتح الحساب من الإعدادات وغيّر «أصرف منه».', 'Cash always counts. To add or remove an account, open it in Settings and change "I spend from it".') + '</p>' +
+      '<div class="btns"><button data-action="closeSheet">' + L('تمام', 'OK') + '</button></div>');
   }
   function openMoney() {
     const bal = C.balances(S);
@@ -1405,6 +1420,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       [['', L('مش محدد', 'not set')], ['CIB', L('البنك التجاري الدولي', 'CIB')], ['NBE', L('البنك الأهلي', 'National Bank of Egypt')], ['BM', L('بنك مصر', 'Banque Misr')]].map(b => '<option value="' + b[0] + '"' + ((a.bank || '') === b[0] ? ' selected' : '') + '>' + b[1] + '</option>').join('') + '</select>';
     if (a.type === 'bank') h += '<label class="f">' + L('آخر ٤ أرقام من الحساب (لو أكتر من رقم افصل بفاصلة)', 'Last 4 digits of the account (comma-separate more than one)') + '</label><input id="aDigits" inputmode="numeric" class="ltr" value="' + esc(a.digits.join(', ')) + '">' +
       '<label class="f">' + L('آخر ٤ أرقام من كارت الخصم المربوط بالحساب', 'Last 4 digits of the debit card linked to the account') + '</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">';
+    if (a.type === 'bank') h += '<label class="check"><input type="checkbox" id="aSpend"' + (C.isSpendAcc(a) ? ' checked' : '') + '><span>' + L('أصرف منه (يتحسب في «معاك تصرف منه» في الرئيسية)', 'I spend from it (counts in "Money to spend" on Home)') + '</span></label>';
     if (a.type === 'card') h += '<label class="f">' + L('آخر ٤ أرقام من الكارت', 'Last 4 digits of the card') + '</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">' +
       '<label class="f">' + L('الحد الائتماني', 'Credit limit') + '</label><input id="aLimit" inputmode="decimal" value="' + esc(a.limit) + '">' +
       '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف (31 = آخر يوم في الشهر)', 'Statement (cut-off) day (31 = last day of the month)') + '</label><input id="aStmt" inputmode="numeric" placeholder="1-31" value="' + esc(a.statementDay || 31) + '"></div><div><label class="f">' + L('يوم السداد', 'Payment due day') + '</label><input id="aDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(a.dueDay || '') + '"></div></div>';
@@ -1433,6 +1449,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if ($('#aBank')) a.bank = $('#aBank').value || null;
     if ($('#aDigits')) a.digits = splitDigits($('#aDigits').value);
     if ($('#aCard')) a.cardDigits = splitDigits($('#aCard').value);
+    // a box nobody touched leaves the default (CIB counts) so the bank choice still decides
+    if ($('#aSpend')) { const ck = $('#aSpend').checked; if (a.spend != null || ck !== $('#aSpend').defaultChecked) a.spend = ck; }
     if ($('#aLimit')) { const l = C.toNum(C.normDigits($('#aLimit').value)); if (isFinite(l)) a.limit = l; }
     if (days) { a.statementDay = days.sd; a.dueDay = days.dd; fillCardDueDate(a); if (days.sd && days.dd) S.settings.cardDaysLater = false; }
     const o = C.toNum(C.normDigits($('#aOpen').value)); if (isFinite(o)) a.opening = a.type === 'card' ? -C.round2(o) : C.round2(o);
@@ -1745,6 +1763,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     },
     cardDaysLater: () => { S.settings.cardDaysLater = true; save(); render(); toast(L('تمام، لما تعرفهم حدّدهم من الكارت في الإعدادات.', 'OK. When you know them, set them on the card in Settings.')); },
     openMoney: () => openMoney(),
+    openSpend: () => openSpend(),
     moneyAcc: el => { const id = el.dataset.id; closeSheet(); actions.showAccount({ dataset: { id } }); },
     monthStartDone: el => { S.settings.monthStartSeen = el.dataset.id; save(); render(); },
     partialOk: el => { S.settings.partialOk = el.dataset.id; save(); render(); },
@@ -1830,6 +1849,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (['fAmount', 'fMerchant', 'fFee'].includes(e.target.id)) syncFee();
   });
   document.addEventListener('change', e => {
+    if (e.target.id === 'aBank' && $('#aSpend') && draft && draft.acc) { const a0 = acc(draft.acc); if (a0 && a0.spend == null && $('#aSpend').checked === $('#aSpend').defaultChecked) { $('#aSpend').checked = e.target.value === 'CIB'; $('#aSpend').defaultChecked = $('#aSpend').checked; } }
     if (e.target.id === 'accFilter') { txAccountFilter = e.target.value; render(); }
     if (e.target.id === 'fAcc') syncFee();
     if (e.target.id === 'fFixed') { readEntry(); const y = $('#sheet').scrollTop; openEntry(draft); $('#sheet').scrollTop = y; }

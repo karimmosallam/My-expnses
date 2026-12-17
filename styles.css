@@ -246,3 +246,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .ac-logo { background: #fff; border-radius: 7px; height: 26px; min-width: 26px; padding: 3px 6px; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
 .ac-logo .blogo { max-height: 20px; max-width: 52px; object-fit: contain; display: block; }
 .ac-logo.no-logo { background: transparent; padding: 0; }
+
+/* money to spend: cash + spending accounts, under the total money card */
+.spendc { cursor: pointer; }
+.spendc .row { align-items: center; gap: 10px; }
+.spend-n { font-size: 24px; font-weight: 800; white-space: nowrap; }

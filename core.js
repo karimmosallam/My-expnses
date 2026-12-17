@@ -951,16 +951,26 @@
   // all the money: banks, cash, grand total, and what is left after the card debt
   function totalMoney(state, date) {
     const bal = balances(state, date);
-    let banks = 0, cash = 0, debt = 0;
+    let banks = 0, cash = 0, debt = 0, spend = 0;
+    const spendIds = [];
     for (const a of state.accounts) {
       const b = bal[a.id] || 0;
+      if (isSpendAcc(a)) { spend += b; spendIds.push(a.id); }
       if (a.type === 'bank') banks += b;
       else if (a.type === 'cash') cash += b;
       else if (a.type === 'card') debt += Math.max(0, -b);
     }
     banks = round2(banks); cash = round2(cash); debt = round2(debt);
     const total = round2(banks + cash);
-    return { banks, cash, total, debt, afterCard: round2(total - debt) };
+    return { banks, cash, total, debt, afterCard: round2(total - debt), spend: round2(spend), spendIds };
+  }
+  // money he spends from: cash always counts; a bank account counts when its "I spend from it" switch is on
+  // (never set yet = only CIB, the salary and spending account). The credit card never counts.
+  function isSpendAcc(a) {
+    if (!a) return false;
+    if (a.type === 'cash') return true;
+    if (a.type !== 'bank') return false;
+    return a.spend != null ? !!a.spend : a.bank === 'CIB';
   }
 
   // ---------- calendar ----------
@@ -1200,10 +1210,10 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-17e';
+  const APP_VERSION = '2026-12-17f';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
-    cardCycle, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
+    cardCycle, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, isSpendAcc, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
     catById, account, matchAccount, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, repaidOf, lendLeft, lendKindOf, openLends, lendTotals, repayCheck, typeName, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
     monthReport, fixedStatus, suggestFixed, paidFixed, findDuplicate, findInternalPair, findIncomeForInternal, findRepayFor, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
