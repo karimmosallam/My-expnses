@@ -577,7 +577,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     }
     const is = C.instSummary(S, t);
     h += '<div class="row" style="margin-top:12px"><span>' + L('الأقساط', 'Instalments') + '</span><b>' + (is.count ? cur(is.monthly) + ' <span class="muted small">' + L('في الشهر · باقي ', 'a month · ') + is.monthsLeft + L(' شهور', ' months left') + '</span>' : L('مفيش أقساط', 'none')) + '</b></div>';
-    h += '<p class="muted small" style="margin-bottom:0">' + L('الشراء بالكارت بيتحسب مصروف مرة واحدة يوم الشراء. سداد الكارت تحويل بين حساباتك مش مصروف، والكشف نفسه مش مصروف. كل قسط بيتحسب في شهره بس.', 'A card purchase counts as an expense once, on the day you buy. Paying the card is a transfer between your accounts, not an expense, and the statement itself is not an expense. Each instalment counts only in its own month.') + '</p></div>';
+    h += '<p class="muted small" style="margin-bottom:0">' + L('الشراء بالكارت بيتحسب مصروف مرة واحدة يوم الشراء. سداد الكارت تحويل بين حساباتك مش مصروف، والكشف نفسه مش مصروف. كل قسط بيتحسب في شهره بس.', 'A card purchase counts as an expense once, on the day you buy. Paying the card is a transfer between your accounts, not an expense, and the statement itself is not an expense. Each instalment counts only in its own month.') + '</p><p class="muted small" style="margin-bottom:0">' + L('ملاحظة: مشتريات آخر 2-3 أيام في الشهر ممكن البنك يحسبها على كشف الشهر اللي بعده.', 'Note: purchases in the last 2-3 days of a month may post to the next month\'s statement.') + '</p></div>';
     h += '<div class="card"><h2>' + L('تفاصيل الكارت', 'Card details') + '</h2><div class="kv"><span class="muted">' + L('إجمالي المديونية', 'Total debt') + '</span><b class="small">' + cur(c.debt) + '</b>' +
       '<span class="muted">' + L('الأقساط الباقية', 'Instalments left') + '</span><b class="small">' + cur(is.remaining) + '</b>' +
       '<span class="muted">' + L('المتاح', 'Available') + '</span><b class="small">' + (c.limit ? cur(c.available) : '—') + '</b><span class="muted">' + L('الحد الائتماني', 'Credit limit') + '</span><b class="small">' + (c.limit ? cur(c.limit) : L('مش محدد', 'not set')) + '</b>' +
@@ -622,6 +622,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     h += sec('general', '<h2>' + L('عام', 'General') + '</h2>', '<label class="f">' + L('اسمك الأول في التحويلات، بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه داخلي)', 'Your first name in transfers, in Arabic and English separated by a comma (a transfer to a name starting with it is suggested as internal)') + '</label><input id="setName" placeholder="' + L('مثال: أحمد, AHMED', 'e.g. Ahmed, أحمد') + '" value="' + esc(st.namePrefix) + '">' +
       '<label class="f">' + L('الحساب الافتراضي للكتابة السريعة', 'Default account for quick entry') + '</label><select id="setQuick">' + S.accounts.map(a => '<option value="' + a.id + '"' + (a.id === st.quickAccount ? ' selected' : '') + '>' + esc(accLabel(a)) + '</option>').join('') + '</select>' +
       '<label class="f">' + L('بداية المتابعة (الأقساط بتتحسب من اليوم ده)', 'Tracking start (instalments count from this day)') + '</label><input id="setStart" type="date" value="' + esc(S.trackingStart) + '">' +
+      '<label class="f">' + L('رسوم InstaPay: النسبة % والحد الأدنى والحد الأقصى (بالجنيه)', 'InstaPay fee: rate %, minimum and maximum (EGP)') + '</label><div class="grid2"><div><input id="setFeeRate" inputmode="decimal" value="' + esc(C.feeCfg(st).rate) + '"></div><div><input id="setFeeMin" inputmode="decimal" value="' + esc(C.feeCfg(st).min) + '"></div></div><input id="setFeeMax" inputmode="decimal" value="' + esc(C.feeCfg(st).max) + '">' +
+      '<label class="f">' + L('رسوم الشراء بعملة أجنبية على الكارت %', 'Foreign-currency fee on the card %') + '</label><input id="setFxRate" inputmode="decimal" value="' + esc(C.feeCfg(st).fx) + '">' +
       '<button class="btn-main btn-block" data-action="saveGeneral">' + L('حفظ', 'Save') + '</button>');
     const g = st.goal || {};
     h += sec('goal', '<h2>' + L('هدف الادخار', 'Savings goal') + '</h2>', '<p class="muted small">' + L('اختار الحسابات اللي بتتحسب في الهدف. التقدم بيتحسب من رصيدها بس، ومن غير مديونية الكارت.', 'Choose the accounts that count toward the goal. Progress uses only their balance, never the card debt.') + '</p>' +
@@ -693,16 +695,38 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     S.txs.push(tx);
     return tx;
   }
-  function removeTx(id) { S.txs = S.txs.filter(t => t.id !== id); }
-  function saveQuickExpense(p) {
+  function removeTx(id) { S.txs = C.removeTxAndFees(S.txs, id); }
+  function paidFixedText(fp) {
+    const paid = fmt(fp.tx.amount + (fp.tx.fee || 0));
+    return L('شكلها نفس المصروف الثابت "' + fp.item.name + '" اللي اتسجل يوم ' + dateLabel(fp.tx.date) + ' بمبلغ ' + paid + '. لو سجلتها هتتحسب مرتين.',
+      'This looks like the fixed expense "' + fp.item.name + '", already recorded on ' + dateLabel(fp.tx.date) + ' for ' + paid + '. Recording it would count it twice.');
+  }
+  // quick entries: ask first when the matching fixed expense was already paid this month
+  async function skipPaidFixed(tx) {
+    const fp = tx.fixedId ? null : C.paidFixed(S, tx);
+    return !!fp && await ask(paidFixedText(fp), L('متسجلهاش', 'Do not record'), L('سجّلها برضه', 'Record anyway'));
+  }
+  // adds a quick expense with its automatic fee: inside a fixed expense, or as a separate bank fee
+  function addQuickTx(tx, name) {
+    const fee = C.draftFee(S, Object.assign({}, tx, { merchant: name }));
+    if (tx.fixedId && fee > 0) tx.fee = fee;
+    addTx(tx);
+    if (!tx.fixedId && fee > 0) addTx(C.makeFeeTx(tx, fee, tx.accountId));
+    return fee > 0 ? L(' + رسوم ', ' + fee ') + fmt(fee) : '';
+  }
+  async function saveQuickExpense(p) {
     const tx = { type: p.type === 'refund' ? 'refund' : 'expense', amount: p.amount, accountId: p.accountId, cat: p.cat, sub: p.cat === 'car' ? (p.sub || null) : null,
       merchant: '', note: p.label || '', date: nowKey(), source: 'quick' };
-    if (tx.type === 'expense') { tx.label = p.label; const f = C.suggestFixed(S, tx); if (f) tx.fixedId = f; delete tx.label; }
-    addTx(tx);
+    if (tx.type === 'expense') {
+      tx.label = p.label; const f = C.suggestFixed(S, tx); if (f) tx.fixedId = f;
+      const skip = await skipPaidFixed(tx); delete tx.label;
+      if (skip) { pendingQuick = null; closeQuickSheet(); render(); toast(L('تمام، متسجلتش', 'OK, not recorded')); return; }
+    }
+    const feeMsg = addQuickTx(tx, p.label);
     const wordsBefore = JSON.stringify(S.words);
     if (p.label && p.learn) Object.assign(S.words, C.learnWords(p.label, p.cat, tx.sub));
     save(); pendingQuick = null;
-    const msg = (tx.type === 'refund' ? L('مرتجع ', 'Refund ') : '') + (p.label || catName(cat(p.cat))) + ' ' + fmt(p.amount) + L(' على ', ' on ') + catName(cat(p.cat)) + (tx.sub ? SEP() + subName(tx.sub) : '') + L(' من ', ' from ') + accName(tx.accountId);
+    const msg = (tx.type === 'refund' ? L('مرتجع ', 'Refund ') : '') + (p.label || catName(cat(p.cat))) + ' ' + fmt(p.amount) + feeMsg + L(' على ', ' on ') + catName(cat(p.cat)) + (tx.sub ? SEP() + subName(tx.sub) : '') + L(' من ', ' from ') + accName(tx.accountId);
     closeQuickSheet(); render();
     done(msg, L('تراجع', 'Undo'), () => { removeTx(tx.id); S.words = JSON.parse(wordsBefore); save(); render(); });
   }
@@ -711,8 +735,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     save(); pendingQuick = null; closeQuickSheet(); render();
     done((p.type === 'salary' ? L('المرتب ', 'Salary ') : L('فلوس واصلة ', 'Money received ')) + fmt(p.amount) + L(' في ', ' in ') + accName(accId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
   }
-  function doWithdraw(from, amount) {
+  function doWithdraw(from, amount, fee) {
     const tx = addTx({ type: 'transfer', amount, accountId: from, toAccountId: 'cash', note: L('سحب كاش', 'Cash withdrawal'), date: nowKey(), source: 'quick' });
+    if (fee > 0) addTx(C.makeFeeTx(tx, fee, from));
     if (acc(from) && acc(from).type === 'bank') S.settings.withdrawAccount = from;
     save(); pendingQuick = null; closeQuickSheet(); render();
     done(L('سحبت ', 'Withdrew ') + fmt(amount) + L(' من ', ' from ') + accName(from) + L('. الكاش دلوقتي ', '. Cash is now ') + fmt(C.balances(S).cash), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
@@ -720,12 +745,13 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
 
   // ---------- quick buttons (worked out from the user's own history) ----------
   function quickBtn(key) { return C.quickButtons(S, today(), 50).find(b => b.key === key) || null; }
-  function logQuickButton(b, amount) {
+  async function logQuickButton(b, amount) {
     if (!(amount > 0) || !acc(b.accountId)) { toast(L('اكتب المبلغ', 'Enter the amount')); return; }
     const tx = { type: 'expense', amount, accountId: b.accountId, cat: b.cat, sub: b.cat === 'car' ? (b.sub || null) : null, merchant: b.merchant, note: b.note, date: nowKey(), source: 'quick' };
     const f = C.suggestFixed(S, tx); if (f) tx.fixedId = f;
-    addTx(tx); save(); closeSheet(); render();
-    done((b.label || catName(cat(b.cat))) + ' ' + fmt(amount) + L(' على ', ' on ') + catName(cat(b.cat)) + L(' من ', ' from ') + accName(tx.accountId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
+    if (await skipPaidFixed(tx)) { closeSheet(); toast(L('تمام، متسجلتش', 'OK, not recorded')); return; }
+    const feeMsg = addQuickTx(tx, b.merchant || b.note); save(); closeSheet(); render();
+    done((b.label || catName(cat(b.cat))) + ' ' + fmt(amount) + feeMsg + L(' على ', ' on ') + catName(cat(b.cat)) + L(' من ', ' from ') + accName(tx.accountId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
   }
   function openQuickAmount(key) {
     const b = quickBtn(key); if (!b) return;
@@ -795,6 +821,11 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (!m.sure && m.options && m.options.length > 1 && !(d.incoming)) d.warnings.push({ text: L('مش عارف الرسالة من أنهي حساب، اختار الحساب تحت.', 'I cannot tell which account the message is from, pick the account below.') + ((p.accountDigits || p.cardDigits) ? L(' هفتكر الأرقام للمرة الجاية.', ' I will remember the digits for next time.') : '') });
     if (p.balance != null && p.currency !== 'FX') d.balanceCheck = p.balance;
     if (d.type === 'expense') { d.label = ''; d.fixedId = C.suggestFixed(S, d) || null; }
+    // bank fees: the fee written in the SMS wins; otherwise openEntry works out the automatic one
+    d.msgAcc = m.id;
+    d.instapay = !!p.instapay && p.kind === 'transfer_out';
+    d.fxLate = p.kind === 'purchase' && p.currency === 'FX';
+    if (p.fee && (d.type === 'expense' || d.type === 'transfer') && !d.incoming) { d.fee = p.fee; d.feeTouched = true; }
     openEntry(d);
   }
   function openStatement(p, dup) {
@@ -824,14 +855,53 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   function accOptions(sel, filter, allowEmpty) {
     return (allowEmpty ? '<option value="">' + L('اختار الحساب', 'Choose the account') + '</option>' : '') + S.accounts.filter(filter || (() => true)).map(a => '<option value="' + a.id + '"' + (a.id === sel ? ' selected' : '') + '>' + esc(accLabel(a)) + '</option>').join('');
   }
+  // the automatic fee follows the amount, account, merchant and fixed expense until the user changes the fee
+  function refreshFee(d) { if (!d.feeTouched) d.fee = C.draftFee(S, d); }
+  function feeText(d) { return d.fee > 0 ? String(d.fee) : ''; }
+  function feeHint(d) {
+    if (d.fxLate && !d.feeTouched && !d.fixedId && !(d.amount > 0)) return L('الشراء بعملة أجنبية: هتتضاف رسوم ', 'Foreign purchase: a fee of ') + C.feeCfg(S.settings).fx + L('% لما تكتب المبلغ بالجنيه.', '% is added when you enter the EGP amount.');
+    if (!(d.fee > 0)) return '';
+    return d.type === 'expense' && (d.fixedId || d.legacyFee) ? L('الرسوم بتتخصم من نفس الحساب وبتتحسب مع المصروف نفسه.', 'The fee is taken from the same account and counted with the expense itself.')
+      : L('الرسوم بتتخصم من نفس الحساب وبتتسجل في بند رسوم بنكية.', 'The fee is taken from the same account and recorded under Bank fees.');
+  }
+  // while typing: update the fee box without redrawing the sheet
+  function syncFee() {
+    readEntry();
+    const el = $('#fFee'); if (!el) return;
+    if (!draft.feeTouched) { el.defaultValue = feeText(draft); el.value = feeText(draft); }
+    $('#feeHint').textContent = feeHint(draft);
+  }
+  function instaOn(d) { return d.feePick ? d.feePick === 'insta' : !!d.instapay && !(d.type === 'expense' && d.fixedId); }
+  // bank fees: a separate expense on the "Bank fees" category (on a fixed expense, or an old inline fee, it stays inside the expense)
+  function feeBlock(d) {
+    const T = d.type;
+    if (T !== 'expense' && T !== 'transfer') return '';
+    if (d.incoming || d.source === 'fee' || d.feeOf) return ''; // money coming in, or a fee itself: no fee box
+    const toA = acc(d.toAccountId);
+    if (T === 'transfer' && toA && toA.type === 'card') return '';
+    const atm = T === 'transfer' && toA && toA.type === 'cash';
+    const cfg = C.feeCfg(S.settings);
+    let h = '<label class="f">' + (atm ? L('رسوم السحب (اختياري)', 'Withdrawal fee (optional)') : L('رسوم بنكية (اختياري)', 'Bank fees (optional)')) + '</label><div class="chips">';
+    if (atm) h += [5, 7].map(n => '<button type="button" class="chip' + (+d.fee === n ? ' on' : '') + '" data-action="setFee" data-id="' + n + '">' + n + '</button>').join('');
+    else {
+      h += '<button type="button" class="chip' + (instaOn(d) ? ' on' : '') + '" data-action="toggleInsta">InstaPay</button>';
+      if (T === 'expense') h += '<button type="button" class="chip" data-action="fxFee">' + L('عملة أجنبية ', 'Foreign currency ') + cfg.fx + '%</button>';
+    }
+    h += '</div><input id="fFee" type="text" inputmode="decimal" value="' + esc(feeText(d)) + '" placeholder="0">';
+    return h + '<p class="muted small" id="feeHint">' + esc(feeHint(d)) + '</p>';
+  }
   function openEntry(d) {
     draft = d;
+    refreshFee(d);
     const editing = !!d.editingId;
+    const fp = !editing && d.type === 'expense' && !d.fixedId ? C.paidFixed(S, d) : null;
+    d.fixedWarned = fp ? fp.item.id : null;
     const T = d.type;
     const types = [['expense', L('مصروف', 'Expense')], ['income', L('دخل', 'Income')], ['transfer', L('بين حساباتي', 'Between mine')], ['refund', L('مرتجع', 'Refund')]];
     let h = '<h2>' + (editing ? L('تعديل الحركة', 'Edit transaction') : (d.source === 'sms' ? L('راجع الحركة قبل الحفظ', 'Check the transaction before saving') : L('إدخال يدوي', 'Manual entry'))) + '</h2>';
     if (d.catWarn) h += '<div class="warn red" id="catWarn"><b>' + L('اختار البند الأول.', 'Pick a category first.') + '</b> ' + L('مينفعش تتسجل من غير بند.', 'It cannot be saved without one.') + '</div>';
     h += (d.warnings || []).map(w => '<div class="warn ' + (w.cls || '') + '">' + esc(w.text) + (w.btn ? '<div class="btns"><button data-action="' + w.action + '">' + esc(w.btn) + '</button></div>' : '') + '</div>').join('');
+    if (fp) h += '<div class="warn red">' + esc(paidFixedText(fp)) + '</div>';
     if (T === 'adjust') {
       h += '<div class="kv"><span>' + L('تصحيح رصيد', 'Balance correction') + '</span><b>' + cur(d.amount) + '</b><span>' + L('الحساب', 'Account') + '</span><b>' + esc(accName(d.accountId)) + '</b></div>';
       h += '<div class="btns"><button class="btn-red" data-action="deleteTx">' + L('مسح', 'Delete') + '</button><button data-action="closeSheet">' + L('إغلاق', 'Close') + '</button></div>';
@@ -856,14 +926,14 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       h += '<label class="f">' + L('من مين', 'From whom') + '</label><input id="fMerchant" value="' + esc(d.merchant) + '">';
     }
     if (T === 'expense' || T === 'refund') h += '<label class="f">' + L('المتجر أو الشخص', 'Merchant or person') + '</label><input id="fMerchant" value="' + esc(d.merchant) + '" style="unicode-bidi:plaintext">';
+    h += feeBlock(d);
     if (T === 'expense') {
-      h += '<details' + (d.fee ? ' open' : '') + '><summary class="muted small">' + L('مصاريف تحويل عملة (للشراء الأجنبي)', 'Currency conversion fee (foreign purchases)') + '</summary><input id="fFee" type="text" inputmode="decimal" value="' + (d.fee ? esc(d.fee) : '') + '" placeholder="0"></details>';
       h += '<label class="f">' + L('مصروف ثابت؟', 'Fixed expense?') + '</label><select id="fFixed"><option value="">' + L('لا', 'No') + '</option>' + S.fixed.map(f => '<option value="' + f.id + '"' + (f.id === d.fixedId ? ' selected' : '') + '>' + esc(f.name) + '</option>').join('') + '</select>';
     }
     h += '<label class="f">' + L('التاريخ والوقت', 'Date and time') + '</label><input id="fDate" type="datetime-local" value="' + esc(d.date) + '">';
     h += '<label class="f">' + L('ملاحظة', 'Note') + '</label><input id="fNote" value="' + esc(d.note || '') + '">';
     if (d.source === 'sms' && d.parsed) h += '<details><summary class="muted small">' + L('نص الرسالة', 'Message text') + '</summary><p class="small muted" style="unicode-bidi:plaintext;white-space:pre-wrap">' + esc(d.parsed.raw) + '</p></details>';
-    if (d.blocked) h += '<div class="btns"><button class="btn-main" data-action="' + (d.pairWith ? 'skipPaired' : 'skipDup') + '">' + L('متسجلهاش', 'Do not record') + '</button><button data-action="saveEntry">' + L('سجّلها برضه', 'Record anyway') + '</button></div>';
+    if (d.blocked || fp) h += '<div class="btns"><button class="btn-main" data-action="' + (d.pairWith ? 'skipPaired' : 'skipDup') + '">' + L('متسجلهاش', 'Do not record') + '</button><button data-action="saveEntry">' + L('سجّلها برضه', 'Record anyway') + '</button></div>';
     else h += '<div class="btns"><button class="btn-main" data-action="saveEntry">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
     if (editing) {
       h += '<div class="btns"><button class="btn-red" data-action="deleteTx">' + L('مسح الحركة', 'Delete transaction') + '</button>' +
@@ -875,7 +945,11 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const d = draft; if (!d) return;
     const v = id => { const el = $('#' + id); return el ? el.value : undefined; };
     const amt = v('fAmount'); if (amt !== undefined) d.amount = amt.trim() === '' ? null : C.toNum(C.normDigits(amt));
-    const fee = v('fFee'); if (fee !== undefined) d.fee = fee.trim() === '' ? 0 : C.toNum(C.normDigits(fee)) || 0;
+    const fee = $('#fFee');
+    if (fee) {
+      if (fee.value.trim() !== fee.defaultValue) d.feeTouched = true; // typed or cleared by hand: no automatic fee
+      if (d.feeTouched) d.fee = C.toNum(C.normDigits(fee.value)) || 0;
+    }
     const a = v('fAcc'); if (a !== undefined) d.accountId = a || null;
     const to = v('fTo'); if (to !== undefined) d.toAccountId = to || null;
     const mer = v('fMerchant'); if (mer !== undefined) d.merchant = mer.trim();
@@ -883,6 +957,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const dt = v('fDate'); if (dt) d.date = dt.slice(0, 16);
     const n = v('fNote'); if (n !== undefined) d.note = n.trim();
     const r = $('#fRemember'); if (r) d.rememberDigits = r.checked;
+    refreshFee(d);
   }
   function setType(t) {
     readEntry();
@@ -905,6 +980,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     }
     if (d.type === 'income' && acc(d.accountId).type === 'card') { toast(L('الدخل مينفعش يدخل على الكارت. استخدم مرتجع أو تحويل.', 'Income cannot go onto the card. Use a refund or a transfer.')); return; }
     if (!d.date || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(d.date)) d.date = nowKey();
+    // looks like a fixed expense already paid this month: show the warning once before saving
+    const fp = d.type === 'expense' && !d.editingId && !d.fixedId ? C.paidFixed(S, d) : null;
+    if (fp && d.fixedWarned !== fp.item.id) { openEntry(d); $('#sheet').scrollTop = 0; return; }
     // remember digits
     if (d.rememberDigits && d.parsed) {
       const target = acc(d.type === 'transfer' && d.incoming ? d.toAccountId : d.accountId);
@@ -927,17 +1005,24 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       id: d.editingId || C.uid(), type: d.type, amount: d.amount, accountId: d.accountId, date: d.date, note: d.note || '', source: d.source || 'manual'
     };
     if (d.type === 'expense' || d.type === 'refund') { tx.cat = d.cat; tx.sub = d.cat === 'car' ? (d.sub || null) : null; tx.merchant = d.merchant || ''; }
-    if (d.type === 'expense') { tx.fee = d.fee || 0; tx.fixedId = d.fixedId || null; }
+    // fee: a separate "Bank fees" expense, except old inline fees and fixed expenses (kept inside the expense)
+    const toAcc = acc(d.toAccountId);
+    const noFeeHere = d.incoming || d.source === 'fee' || d.feeOf;
+    const feeAmt = !noFeeHere && (d.type === 'expense' || (d.type === 'transfer' && !(toAcc && toAcc.type === 'card'))) ? C.round2(d.fee || 0) : 0;
+    const inlineFee = d.type === 'expense' && !!(d.fixedId || d.legacyFee);
+
+    if (d.type === 'expense') { tx.fee = inlineFee ? feeAmt : 0; tx.fixedId = d.fixedId || null; }
     if (d.type === 'income') { tx.incomeKind = d.incomeKind === 'salary' ? 'salary' : 'other'; tx.merchant = d.merchant || ''; }
     if (d.type === 'transfer') { tx.toAccountId = d.toAccountId; if (d.pairedIn) tx.pairedIn = true; }
     if (d.ref) tx.ref = d.ref;
     if (d.smsHash) tx.smsHash = d.smsHash;
     if (d.editingId) {
       const old = S.txs.find(t => t.id === d.editingId);
-      ['ref', 'smsHash', 'pairedIn', 'source'].forEach(k => { if (old && old[k] != null && tx[k] == null) tx[k] = old[k]; });
+      ['ref', 'smsHash', 'pairedIn', 'source', 'feeOf'].forEach(k => { if (old && old[k] != null && tx[k] == null) tx[k] = old[k]; });
       removeTx(d.editingId);
     }
     addTx(tx);
+    if (!inlineFee && feeAmt > 0) addTx(C.makeFeeTx(tx, feeAmt, tx.accountId));
     if (d.pairWithMark) { const p = S.txs.find(t => t.id === d.pairWithMark); if (p) p.pairedIn = true; }
     if (d.smsHash) S.smsLog[d.smsHash] = nowKey();
     if (d.quickLabel && tx.cat) Object.assign(S.words, C.learnWords(d.quickLabel, tx.cat, tx.sub));
@@ -948,14 +1033,22 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     save();
     const bc = d.balanceCheck;
     closeSheet(); render();
-    done(d.editingId ? L('اتعدلت', 'Updated') : L('اتسجلت', 'Saved'));
+    done((d.editingId ? L('اتعدلت', 'Updated') : L('اتسجلت', 'Saved')) + (feeAmt > 0 ? L(' + رسوم ', ' + fee ') + fmt(feeAmt) : ''));
     // the SMS "available balance" is checked only for a bank account, at the SMS time, and only if nothing later was recorded there
     const chkId = tx.type === 'transfer' && d.incoming ? tx.toAccountId : tx.accountId;
     const chkAcc = acc(chkId);
     if (bc != null && !d.editingId && chkAcc && chkAcc.type === 'bank') {
       const later = S.txs.some(t => t.id !== tx.id && t.date > tx.date && C.txEffects(t).some(e => e[0] === chkId));
       const mine = C.balances(S, tx.date)[chkId];
-      if (!later && Math.abs(mine - bc) > 0.01) {
+      // a small gap right after a withdrawal or InstaPay transfer, on the account the message is about, with the message lower: probably a fee
+      const pk = d.parsed ? d.parsed.kind : '';
+      const feeCtx = (pk === 'withdrawal' || (pk === 'transfer_out' && d.parsed.instapay)) && chkId === tx.accountId && (d.accountSure ? tx.accountId === d.msgAcc : !!d.rememberDigits);
+      const gap = !later && feeCtx ? C.detectFeeGap(mine, bc, 20) : null;
+      if (gap) {
+        const asFee = await ask(L('الرصيد في الرسالة أقل من التطبيق بـ ' + fmt(gap) + '. غالباً دي رسوم.', 'The balance in the message is ' + fmt(gap) + ' lower than the app. This is probably a fee.'), L('سجّلها رسوم', 'Record as fee'), L('صحّح الرصيد بس', 'Just correct balance'));
+        if (asFee) { addTx(C.makeFeeTx(tx, gap, chkId)); save(); render(); toast(L('اتسجلت رسوم ', 'Fee recorded ') + fmt(gap)); }
+        else { addTx({ type: 'adjust', amount: C.round2(bc - mine), accountId: chkId, date: tx.date, note: L('تصحيح من رصيد الرسالة', 'Correction from the message balance'), source: 'system' }); save(); render(); toast(L('اتصحح الرصيد', 'Balance corrected')); }
+      } else if (!later && Math.abs(mine - bc) > 0.01) {
         const ok = await ask(L('الرصيد المتاح في الرسالة ' + fmt(bc) + '، والتطبيق حاسب ' + fmt(mine) + '. أصحح رصيد ' + chkAcc.name + ' في التطبيق؟ التصحيح مش بيتحسب مصروف.',
           'The available balance in the message is ' + fmt(bc) + ' but the app has ' + fmt(mine) + '. Correct the balance of ' + accLabel(chkAcc) + ' in the app? A correction is not counted as an expense.'), L('صحّح', 'Correct'), L('سيبه', 'Leave it'));
         if (ok) { addTx({ type: 'adjust', amount: C.round2(bc - mine), accountId: chkId, date: tx.date, note: L('تصحيح من رصيد الرسالة', 'Correction from the message balance'), source: 'system' }); save(); render(); toast(L('اتصحح الرصيد', 'Balance corrected')); }
@@ -964,7 +1057,11 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   }
   function editTx(id) {
     const t = S.txs.find(x => x.id === id); if (!t) return;
-    openEntry(newDraft(Object.assign({}, t, { editingId: t.id, warnings: [], incoming: false, source: t.source })));
+    const over = { editingId: t.id, warnings: [], incoming: false, source: t.source, fee: 0 };
+    const linked = S.txs.filter(x => x.feeOf === t.id);
+    if (t.type === 'expense' && t.fee > 0) { over.legacyFee = true; over.fee = t.fee; } // an old inline fee stays inline
+    else if (linked.length) over.fee = C.round2(linked.reduce((s, x) => s + x.amount, 0));
+    openEntry(newDraft(Object.assign({}, t, over, C.editFeeMode(S, t, over.fee))));
   }
   async function deleteTx() {
     const d = draft;
@@ -1058,7 +1155,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (card) h += '<hr><b>' + esc(accLabel(card)) + '</b>' +
       '<div class="warn">' + L('المستخدم من الكارت لازم يكون المديونية الحالية كلها، وفيها مشتريات اتعملت قبل كده والأقساط الجاية. متسجلش المشتريات القديمة دي تاني في التطبيق علشان متتحسبش مرتين.', 'The amount used on the card must be the whole current debt. It already includes past purchases and the future instalments. Do not record those old purchases again in the app, or they would be counted twice.') + '</div>' +
       '<div class="grid2"><div><label class="f">' + L('المستخدم من الكارت', 'Used on the card') + '</label><input id="sDebt" inputmode="decimal" placeholder="0" value="' + esc(card.opening ? -card.opening : '') + '"></div><div><label class="f">' + L('الحد الائتماني', 'Credit limit') + '</label><input id="sLimit" inputmode="decimal" value="' + esc(card.limit == null ? '' : card.limit) + '"></div></div>' +
-      '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف في الشهر', 'Statement (cut-off) day of the month') + '</label><input id="sStmt" inputmode="numeric" placeholder="1-31" value="' + esc(card.statementDay || '') + '"></div><div><label class="f">' + L('يوم السداد في الشهر', 'Payment due day of the month') + '</label><input id="sDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(card.dueDay || '') + '"></div></div>';
+      '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف في الشهر (31 = آخر يوم في الشهر)', 'Statement (cut-off) day of the month (31 = last day of the month)') + '</label><input id="sStmt" inputmode="numeric" placeholder="1-31" value="' + esc(card.statementDay || (card.dueDay ? '' : 31)) + '"></div><div><label class="f">' + L('يوم السداد في الشهر', 'Payment due day of the month') + '</label><input id="sDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(card.dueDay || '') + '"></div></div>';
     h +=
       '<label class="f">' + L('بداية المتابعة', 'Tracking start') + '</label><input id="sStart" type="date" value="' + esc(S.trackingStart) + '">' +
       (S.fixed.length ? '<hr><b>' + L('أيام التذكير بالمصاريف الثابتة', 'Reminder days for fixed expenses') + '</b><p class="muted small">' + L('اكتب يوم كل مصروف في الشهر، أو سيبه فاضي من غير تذكير.', 'Enter the day of the month for each one, or leave it empty for no reminder.') + '</p>' : '') +
@@ -1094,7 +1191,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       '<label class="f">' + L('آخر ٤ أرقام من كارت الخصم المربوط بالحساب', 'Last 4 digits of the debit card linked to the account') + '</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">';
     if (a.type === 'card') h += '<label class="f">' + L('آخر ٤ أرقام من الكارت', 'Last 4 digits of the card') + '</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">' +
       '<label class="f">' + L('الحد الائتماني', 'Credit limit') + '</label><input id="aLimit" inputmode="decimal" value="' + esc(a.limit) + '">' +
-      '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف', 'Statement (cut-off) day') + '</label><input id="aStmt" inputmode="numeric" placeholder="1-31" value="' + esc(a.statementDay || '') + '"></div><div><label class="f">' + L('يوم السداد', 'Payment due day') + '</label><input id="aDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(a.dueDay || '') + '"></div></div>';
+      '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف (31 = آخر يوم في الشهر)', 'Statement (cut-off) day (31 = last day of the month)') + '</label><input id="aStmt" inputmode="numeric" placeholder="1-31" value="' + esc(a.statementDay || (a.dueDay ? '' : 31)) + '"></div><div><label class="f">' + L('يوم السداد', 'Payment due day') + '</label><input id="aDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(a.dueDay || '') + '"></div></div>';
     if (a.type !== 'card') h += '<label class="f">' + L('الرصيد الافتتاحي', 'Opening balance') + '</label><input id="aOpen" inputmode="decimal" value="' + esc(a.opening) + '">';
     else h += '<label class="f">' + L('المستخدم من الكارت يوم البداية', 'Used on the card at the start') + '</label><input id="aOpen" inputmode="decimal" value="' + esc(-a.opening) + '"><p class="muted small">' + L('الرقم ده فيه كل المشتريات القديمة والأقساط الجاية، فمتسجلهمش تاني.', 'This number already includes all past purchases and future instalments, so do not record them again.') + '</p>';
     h += '<div class="btns"><button class="btn-main" data-action="saveAccount">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
@@ -1363,6 +1460,15 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     },
     setSub: el => { readEntry(); draft.sub = el.dataset.id; const y = $('#sheet').scrollTop; openEntry(draft); $('#sheet').scrollTop = y; },
     saveEntry: () => saveEntry(), deleteTx: () => deleteTx(), skipPaired,
+    toggleInsta: () => {
+      readEntry(); const d = draft;
+      if (instaOn(d)) { d.feePick = null; d.instapay = false; }
+      else { d.feePick = 'insta'; if (!(d.fee > 0)) d.feeTouched = false; }
+      openEntry(d);
+    },
+    setFee: el => { readEntry(); const n = +el.dataset.id; draft.fee = draft.fee === n ? 0 : n; draft.feeTouched = true; openEntry(draft); },
+    fxFee: () => { readEntry(); const d = draft; d.feePick = 'fx'; d.feeTouched = false; if (!(d.amount > 0)) toast(L('اكتب المبلغ الأول', 'Enter the amount first')); openEntry(d); },
+    wFeeSet: el => { const i = $('#wFee'); if (i) i.value = i.value === el.dataset.id ? '' : el.dataset.id; },
     toInstalment: () => { readEntry(); const t = S.txs.find(x => x.id === draft.editingId); if (t) openInst(null, t); },
     payCard: () => openPayCard(), confirmPayCard,
     newInst: () => openInst(null), editInst: el => openInst(S.instalments.find(x => x.id === el.dataset.id)), saveInst, deleteInst: () => deleteInst(),
@@ -1378,6 +1484,10 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       S.settings.namePrefix = $('#setName').value.trim();
       S.settings.quickAccount = $('#setQuick').value;
       if ($('#setStart').value) S.trackingStart = $('#setStart').value;
+      const num = (id, def) => { const raw = $(id).value.trim(); const n = C.toNum(C.normDigits(raw)); return raw !== '' && isFinite(n) && n >= 0 ? n : def; };
+      const cfg = C.feeCfg(S.settings);
+      S.settings.feeRate = num('#setFeeRate', cfg.rate); S.settings.feeMin = num('#setFeeMin', cfg.min); S.settings.feeMax = Math.max(num('#setFeeMax', cfg.max), S.settings.feeMin);
+      S.settings.fxRate = num('#setFxRate', cfg.fx);
       save(); render(); toast(L('اتحفظ', 'Saved'));
     },
     setTheme: el => { S.settings.theme = el.dataset.id; save(); applyTheme(); render(); },
@@ -1407,12 +1517,14 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   function openWithdrawSheet() {
     draft = {};
     openSheet('<h2>' + L('سحبت فلوس', 'I withdrew cash') + '</h2><label class="f">' + L('المبلغ', 'Amount') + '</label><input id="wAmount" inputmode="decimal" placeholder="500"><label class="f">' + L('من حساب', 'From account') + '</label><select id="wFrom">' +
-      accOptions(S.settings.withdrawAccount || 'bank1', a => a.type === 'bank') + '</select><div class="btns"><button class="btn-main" data-action="saveWithdraw">' + L('سجّل', 'Record') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
+      accOptions(S.settings.withdrawAccount || 'bank1', a => a.type === 'bank') + '</select>' +
+      '<label class="f">' + L('رسوم السحب (اختياري)', 'Withdrawal fee (optional)') + '</label><div class="chips">' + [5, 7].map(n => '<button type="button" class="chip" data-action="wFeeSet" data-id="' + n + '">' + n + '</button>').join('') + '</div><input id="wFee" type="text" inputmode="decimal" placeholder="0">' +
+      '<div class="btns"><button class="btn-main" data-action="saveWithdraw">' + L('سجّل', 'Record') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
   }
   actions.saveWithdraw = () => {
     const v = C.toNum(C.normDigits($('#wAmount').value));
     if (!(v > 0)) { toast(L('اكتب المبلغ', 'Enter the amount')); return; }
-    const from = $('#wFrom').value; closeSheet(); doWithdraw(from, v);
+    const from = $('#wFrom').value, wf = $('#wFee') ? C.toNum(C.normDigits($('#wFee').value)) : 0; closeSheet(); doWithdraw(from, v, wf > 0 ? wf : 0);
   };
 
   // long press on a quick button: change the amount or hide it
@@ -1447,9 +1559,19 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (a && actions[a]) { e.preventDefault(); actions[a](el); }
   });
   document.addEventListener('submit', e => { if (e.target.id === 'quickForm') onQuickSubmit(e); });
-  document.addEventListener('input', e => { if (e.target.id === 'txSearch') { txQuery = e.target.value; refreshTxBody(); } });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'txSearch') { txQuery = e.target.value; refreshTxBody(); }
+    if (['fAmount', 'fMerchant', 'fFee'].includes(e.target.id)) syncFee();
+  });
   document.addEventListener('change', e => {
     if (e.target.id === 'accFilter') { txAccountFilter = e.target.value; render(); }
+    if (e.target.id === 'fAcc') syncFee();
+    if (e.target.id === 'fFixed') { readEntry(); const y = $('#sheet').scrollTop; openEntry(draft); $('#sheet').scrollTop = y; }
+    if (e.target.id === 'fTo' && draft && draft.type === 'transfer') { // cash <-> bank changes the fee box (ATM buttons or InstaPay)
+      const was = acc(draft.toAccountId), now = acc(e.target.value || null);
+      readEntry();
+      if (((was && was.type) === 'cash') !== ((now && now.type) === 'cash') || ((was && was.type) === 'card') !== ((now && now.type) === 'card')) { draft.fee = 0; draft.instapay = false; draft.feePick = null; draft.feeTouched = false; openEntry(draft); }
+    }
     if (e.target.id === 'restoreFile') onRestoreFile(e);
     if (e.target.id === 'setupFile') onSetupFile(e);
   });

@@ -213,7 +213,7 @@
     now = now || new Date();
     const t = normDigits(raw).replace(/\s+/g, ' ').trim();
     const r = { raw: String(raw || ''), text: t, hash: hashText(raw), kind: 'unknown', amount: null, currency: 'EGP', bank: detectBank(t),
-      accountDigits: null, cardDigits: null, ref: null, date: null, counterparty: '', merchant: '', balance: null, isCredit: false, ok: false };
+      accountDigits: null, cardDigits: null, fee: null, instapay: false, ref: null, date: null, counterparty: '', merchant: '', balance: null, isCredit: false, ok: false };
     if (!t) return r;
 
     // statement (English or Arabic)
@@ -232,9 +232,15 @@
       }
     }
 
+    // fee written in the message (taken out first so it is never mistaken for the amount or the balance)
+    const feeM = t.match(new RegExp('(?:(?:رسوم|عمولة|عموله|مصاريف)|(?:^|[^A-Za-z])(?:fees?|commission)\\b)\\s*(?:التحويل|السحب|اللحظي)?\\s*(?:بقيمة|بمبلغ|قدرها|هي|is|of)?\\s*:?\\s*(?:EGP|LE|جم|جنيه)?\\s*' + AMT + '(?:\\s*(?:EGP|LE|جم|جنيه)(?![A-Za-z؀-ۿ]))?', 'i'));
+    if (feeM && toNum(feeM[1]) > 0) r.fee = toNum(feeM[1]);
+    const tA = feeM ? t.replace(feeM[0], ' ') : t;
+    r.instapay = /(انستاباي|إنستاباي|instapay|لحظي)/i.test(t);
+
     // amount + currency
-    const foreign = t.match(/(?:\b(?:USD|EUR|GBP|SAR|AED)|[$€])\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i) || t.match(/([0-9][0-9,]*(?:\.[0-9]+)?)\s*(USD|EUR|GBP|SAR|AED|دولار|يورو)/i);
-    const am = firstMatch(t, [
+    const foreign = tA.match(/(?:\b(?:USD|EUR|GBP|SAR|AED)|[$€])\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i) || tA.match(/([0-9][0-9,]*(?:\.[0-9]+)?)\s*(USD|EUR|GBP|SAR|AED|دولار|يورو)/i);
+    const am = firstMatch(tA, [
       new RegExp('(?:بمبلغ|مبلغ|بقيمة|قيمة)\\s*:?\\s*(?:EGP|LE|جم|جنيه)?\\s*' + AMT),
       new RegExp('\\b(?:EGP|LE)\\s*' + AMT, 'i'),
       new RegExp(AMT + '\\s*(?:جم|جنيه|ج\\.م|EGP|LE)', 'i'),
@@ -250,7 +256,7 @@
     const ref = t.match(/(?:مرجعي|المرجع|مرجع|ref(?:erence)?(?:\s*no)?\.?)\s*[:#]?\s*([A-Za-z0-9]{4,})/i);
     if (ref) r.ref = ref[1];
     r.date = parseDateFrom(t, now);
-    const bal = t.match(new RegExp('(?:الرصيد المتاح|الرصيد الحالي|الرصيد|available balance|avail\\.? bal\\.?|balance)\\s*(?:هو|is)?\\s*:?\\s*(?:EGP|LE|جم)?\\s*' + AMT, 'i'));
+    const bal = tA.match(new RegExp('(?:الرصيد المتاح|الرصيد الحالي|الرصيد|available balance|avail\\.? bal\\.?|balance)\\s*(?:هو|is)?\\s*:?\\s*(?:EGP|LE|جم)?\\s*' + AMT, 'i'));
     if (bal) r.balance = toNum(bal[1]);
 
     const stop = '(?:\\s+(?:رقم مرجعي|برقم مرجعي|مرجعي|رقم المرجع|يوم|بتاريخ|في تاريخ|الساعة|الساعه|للمزيد)|$)';
@@ -262,21 +268,21 @@
 
     if (isRefund) {
       r.kind = 'refund';
-      const mm = t.match(new RegExp('(?:من|عند|from|\\bat\\b)\\s+(.+?)' + '(?:\\s+(?:في|بتاريخ|يوم|on|رقم|إلى|الى|الي|على|لبطاقتك|لحسابك|to)|$)', 'i'));
+      const mm = tA.match(new RegExp('(?:من|عند|from|\\bat\\b)\\s+(.+?)' + '(?:\\s+(?:في|بتاريخ|يوم|on|رقم|إلى|الى|الي|على|لبطاقتك|لحسابك|to)|$)', 'i'));
       if (mm && !/^(حساب|بطاق|كارت)/.test(mm[1])) r.merchant = cleanName(mm[1]);
     } else if (isWithdraw) {
       r.kind = 'withdrawal';
     } else if (isIn) {
       r.kind = 'transfer_in';
-      const mm = t.match(new RegExp('(?:من|from)\\s+(.+?)' + stop, 'i'));
+      const mm = tA.match(new RegExp('(?:من|from)\\s+(.+?)' + stop, 'i'));
       if (mm && !/^(حساب|بطاقة)/.test(mm[1])) r.counterparty = cleanName(mm[1]);
     } else if (isTransfer) {
       r.kind = 'transfer_out';
-      const mm = t.match(new RegExp('(?:إلى|الى|to)\\s+(.+?)' + stop, 'i'));
+      const mm = tA.match(new RegExp('(?:إلى|الى|to)\\s+(.+?)' + stop, 'i'));
       if (mm) r.counterparty = cleanName(mm[1]);
     } else if (isPurchase || r.amount != null) {
       r.kind = isPurchase ? 'purchase' : 'unknown';
-      const mm = t.match(/(?:عند|لدى|\bat\b)\s+(.+?)\s+(?:في|بتاريخ|يوم|\bon\b)\s/i) || t.match(/(?:عند|لدى|\bat\b)\s+([A-Za-z0-9 .&*'\-]+?)(?=\s+(?:on|in|using|with|via)\b|[.,]|$)/i);
+      const mm = tA.match(/(?:عند|لدى|\bat\b)\s+(.+?)\s+(?:في|بتاريخ|يوم|\bon\b)\s/i) || tA.match(/(?:عند|لدى|\bat\b)\s+([A-Za-z0-9 .&*'\-]+?)(?=\s+(?:on|in|using|with|via)\b|[.,]|$)/i);
       if (mm) r.merchant = cleanName(mm[1]);
     }
     if (/apple pay/i.test(t)) r.via = 'Apple Pay';
@@ -389,7 +395,7 @@
       createdAt: dateTimeKey(now),
       trackingStart: dateKey(now),
       settings: { namePrefix: '', pinHash: null, pinSalt: null, lastBackup: null, quickAccount: 'cash', withdrawAccount: 'bank1', setupDone: false,
-        lang: 'ar', theme: 'auto', accent: 'violet', hiddenQuick: [], goal: null, faceId: null },
+        feeRate: 0.1, feeMin: 0.5, feeMax: 20, fxRate: 3, lang: 'ar', theme: 'auto', accent: 'violet', hiddenQuick: [], goal: null, faceId: null },
       // generic accounts; personal names, banks, card limit and debt come from the setup file or first-run setup
       accounts: [
         { id: 'bank1', name: 'الحساب البنكي الأول', short: 'Bank 1', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
@@ -442,6 +448,52 @@
     }
     return best;
   }
+
+  // ---------- bank fees ----------
+  // Fees are separate expense transactions on the "fees" category, linked to the main one by feeOf.
+  function feeCfg(st) {
+    st = st || {};
+    const n = (v, d) => (v != null && v !== '' && isFinite(+v) ? +v : d);
+    return { rate: n(st.feeRate, 0.1), min: n(st.feeMin, 0.5), max: n(st.feeMax, 20), fx: n(st.fxRate, 3) };
+  }
+  function instapayFee(amount, st) {
+    const a = +amount; if (!(a > 0)) return 0;
+    const c = feeCfg(st);
+    return round2(Math.min(c.max, Math.max(c.min, a * c.rate / 100)));
+  }
+  function fxFee(amount, st) { const a = +amount; return a > 0 ? round2(a * feeCfg(st).fx / 100) : 0; }
+  function isFxMerchant(name) { return /(apple|spotify|google|claude|anthropic)/i.test(String(name || '')); }
+  // the SMS balance is lower than the app's by a small amount: probably a fee
+  function detectFeeGap(appBal, msgBal, max) {
+    const d = appBal - msgBal;
+    return d >= 0.01 - 1e-9 && d <= (max || 20) + 1e-9 ? round2(d) : null;
+  }
+  function makeFeeTx(parent, amount, accountId) {
+    const a = round2(amount); if (!(a > 0) || !parent) return null;
+    return { id: uid(), type: 'expense', amount: a, accountId, cat: 'fees', sub: null, merchant: '', note: '', date: parent.date, source: 'fee', feeOf: parent.id };
+  }
+  // The automatic fee for an entry that is not saved yet. feePick is the chip the user pressed ('insta' or 'fx').
+  // A fixed expense only takes the fee saved with it, never an extra 3%.
+  function draftFee(state, d) {
+    const exp = d.type === 'expense';
+    if (!(d.amount > 0) || !(exp || d.type === 'transfer') || d.incoming || d.source === 'fee' || d.feeOf) return 0;
+    const st = state.settings, from = account(state, d.accountId), to = exp ? null : account(state, d.toAccountId);
+    if (to && (to.type === 'cash' || to.type === 'card')) return 0;
+    if (d.feePick === 'insta') return instapayFee(d.amount, st);
+    if (exp && d.feePick === 'fx') return fxFee(d.amount, st);
+    if (exp && d.fixedId) return round2(+((state.fixed || []).find(f => f.id === d.fixedId) || {}).fee || 0);
+    if (d.instapay) return from && from.type === 'cash' ? 0 : instapayFee(d.amount, st);
+    if (exp && from && from.type === 'card' && (d.fxLate || isFxMerchant(d.merchant))) return fxFee(d.amount, st);
+    return 0;
+  }
+  // Editing a saved transaction: a fee equal to the automatic one follows the amount, any other fee (or no fee) is kept as it is.
+  function editFeeMode(state, t, fee) {
+    const byHand = { feeTouched: true };
+    if (!(fee > 0) || (t.fee > 0 && !t.fixedId)) return byHand;
+    const modes = t.fixedId ? [{}, { feePick: 'fx' }, { feePick: 'insta' }] : [{}, { fxLate: true }, { instapay: true }, { feePick: 'fx' }];
+    return modes.find(m => draftFee(state, Object.assign({}, t, m)) === round2(fee)) || byHand;
+  }
+  function removeTxAndFees(txs, id) { return txs.filter(t => t.id !== id && t.feeOf !== id); }
 
   // ---------- balances ----------
   function txEffects(tx) {
@@ -589,15 +641,23 @@
       return { item: f, paid, done: paidTx.length > 0, dueDate, dueSoon, overdue };
     });
   }
-  function suggestFixed(state, tx) {
-    if (tx.type !== 'expense') return null;
-    const ym = ymOf(tx.date);
+  // fixed expenses whose words appear in the transaction, with their status in its month
+  function fixedByWords(state, tx) {
+    if (tx.type !== 'expense') return [];
     const text = normArabic((tx.merchant || '') + ' ' + (tx.note || '') + ' ' + (tx.label || ''));
-    const open = fixedStatus(state, ym).filter(s => !s.done).map(s => s.item);
-    const byKw = open.filter(f => (f.keywords || []).some(k => { k = normArabic(k); return k && (k.length > 2 ? text.includes(k) : text.split(/\s+/).includes(k)); }));
-    const sameCatKw = byKw.filter(f => f.cat === tx.cat);
-    if (sameCatKw.length) return sameCatKw[0].id;
-    return null;
+    return fixedStatus(state, ymOf(tx.date)).filter(s => (s.item.keywords || []).some(k => { k = normArabic(k); return k && (k.length > 2 ? text.includes(k) : text.split(/\s+/).includes(k)); }));
+  }
+  function suggestFixed(state, tx) {
+    const s = fixedByWords(state, tx).find(x => !x.done && x.item.cat === tx.cat);
+    return s ? s.item.id : null;
+  }
+  // the transaction looks like a fixed expense that was already paid this month: { item, tx } or null
+  function paidFixed(state, tx) {
+    const hits = fixedByWords(state, tx).filter(s => !tx.cat || s.item.cat === tx.cat);
+    if (!hits.length || hits.some(s => !s.done)) return null;
+    const item = hits[0].item, ym = ymOf(tx.date);
+    const paid = state.txs.filter(t => t.fixedId === item.id && t.type === 'expense' && ymOf(t.date) === ym).sort((a, b) => b.date.localeCompare(a.date));
+    return { item, tx: paid[0] };
   }
 
   // ---------- duplicates ----------
@@ -777,7 +837,7 @@
     const hidden = new Set((state.settings && state.settings.hiddenQuick) || []);
     const groups = {};
     for (const tx of state.txs) {
-      if (tx.type !== 'expense' || !tx.cat || tx.source === 'system' || tx.fee > 0) continue;
+      if (tx.type !== 'expense' || !tx.cat || tx.source === 'system' || tx.source === 'fee' || tx.feeOf || tx.fee > 0) continue;
       if (dayOf(tx) < cutoff || dayOf(tx) > today) continue;
       if (!account(state, tx.accountId)) continue;
       const label = String(tx.merchant || tx.note || '').trim();
@@ -972,11 +1032,11 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-14a';
+  const APP_VERSION = '2026-12-16a';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
     cardCycle, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
-    catById, account, matchAccount, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
-    monthReport, fixedStatus, suggestFixed, findDuplicate, findInternalPair, findIncomeForInternal, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
+    catById, account, matchAccount, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
+    monthReport, fixedStatus, suggestFixed, paidFixed, findDuplicate, findInternalPair, findIncomeForInternal, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
 });
