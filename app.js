@@ -335,10 +335,12 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const cash = bal.cash || 0;
     const still = C.stillToPay(S, ym, t);
     let h = bannersHTML();
+    h += monthStartHTML(t);
     h += '<div class="card hero" data-action="heroReport"><div class="muted">' + L('صرفت الشهر ده', 'Spent this month') + '</div>' +
       '<div class="hero-n">' + money(rep.total) + ' <span class="hero-c">' + cu() + '</span></div>' +
       '<button class="hero-pay" data-action="openPay">' + ic('calendar', 'sm') + ' ' + L('لسه هتدفع الشهر ده', 'Still to pay this month') + ' ' + money(still.total) + ' ' + cu() + '</button>' +
       (still.total > 0 ? '<div class="muted small" style="margin-top:6px">' + L('ثابت ', 'Fixed ') + money(still.fixed) + (still.card > 0 ? ' · ' + L('الكارت ', 'Card ') + money(still.card) : '') + '</div>' : '') + '</div>';
+    h += totalCardHTML();
     h += '<button class="btn-add" data-action="openAdd">' + ic('plus') + ' ' + L('سجّل مصروف', 'Add expense') + '</button>';
     const owed = C.lendTotals(S);
     if (owed.work > 0 || owed.person > 0) h += '<button class="btn-block owed-line" data-action="openOwed">' + [owed.work > 0 ? L('مع الشركة ', 'With the company ') + money(owed.work) : '', owed.person > 0 ? L('عند الناس ', 'Owed by people ') + money(owed.person) : ''].filter(Boolean).join(' · ') + '</button>';
@@ -351,6 +353,40 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       '<div class="list" style="margin-top:8px">' + S.accounts.filter(a => a.type !== 'card').map(a =>
         '<div class="item" data-action="showAccount" data-id="' + a.id + '">' + acctBadge(a) + '<div class="tx"><b>' + esc(accLabel(a)) + '</b>' +
         (a.digits.length ? '<span class="ltr">…' + esc(a.digits.join(' / ')) + '</span>' : '') + '</div><div class="am">' + cur(bal[a.id]) + '</div></div>').join('') + '</div>');
+    return h;
+  }
+  // all the money on Home: banks, cash, grand total and what is left after the card debt; a tap lists each account
+  // all the money on Home: banks and cash side by side, then the total and what is left after the card debt
+  function totalCardHTML() {
+    const m = C.totalMoney(S);
+    const after = m.debt > 0 ? L('بعد مديونية الكارت ', 'After the card debt ') + money(m.afterCard) + ' ' + cu() : '';
+    return '<div class="card hero tm tm2" data-action="openMoney"><div class="tm-split"><div><div class="muted">' + L('البنوك', 'Banks') + '</div><div class="tm-n">' + money(m.banks) + ' <span class="hero-c">' + cu() + '</span></div></div>' +
+      '<div><div class="muted">' + L('الكاش', 'Cash') + '</div><div class="tm-n">' + money(m.cash) + ' <span class="hero-c">' + cu() + '</span></div></div></div>' +
+      '<div class="tm-strip"><b>' + L('المجموع ', 'Total ') + money(m.total) + ' ' + cu() + '</b>' + (after ? '<span>' + after + '</span>' : '') + '</div></div>';
+  }
+  function openMoney() {
+    const bal = C.balances(S);
+    openSheet('<h2>' + L('رصيد كل حساب', 'Each account\'s balance') + '</h2><div class="list">' + S.accounts.map(a =>
+      '<div class="item" data-action="moneyAcc" data-id="' + a.id + '">' + acctBadge(a) + '<div class="tx"><b>' + esc(accLabel(a)) + '</b>' + (a.type === 'card' ? '<span>' + L('مديونية', 'debt') + '</span>' : '') + '</div><div class="am">' + cur(a.type === 'card' ? Math.max(0, -bal[a.id]) : bal[a.id]) + '</div></div>').join('') +
+      '</div><div class="btns"><button data-action="closeSheet">' + L('تمام', 'OK') + '</button></div>');
+  }
+  // start of the month: shown from the day this month's salary arrives, for a week, until "OK"
+  function monthStartHTML(t) {
+    const ms = C.monthStart(S, t);
+    if (!ms || S.settings.monthStartSeen === ms.key) return '';
+    const lastName = C.monthName(+ms.prevYm.slice(5));
+    let h = '<div class="card ms-card"><h2>' + ic('calendar', 'sm') + ' ' + L('أول الشهر: المرتب نزل', 'Start of the month: salary is in') + '</h2><div class="kv">' +
+      '<span>' + L('صرفت في ', 'Spent in ') + esc(lastName) + (ms.partialLast ? L(' (من يوم ما بدأت)', ' (since you started)') : ms.lastRunning ? L(' (لحد النهارده)', ' (so far)') : '') + '</span><b>' + cur(ms.spentLast) + '</b>';
+    if (ms.up) h += '<span>' + L('أكتر بند زاد', 'Rose the most') + '</span><b>' + esc(catName(ms.up.cat)) + ' +' + money(ms.up.diff) + '</b>';
+    const rough = ms.card && (ms.card.estimated || ms.card.partial);
+    if (ms.hasCard) h += '<span>' + L('الكارت المطلوب سداده', 'Card to pay') + (rough ? L(' (تقريبي)', ' (rough)') : '') + '</span><b>' + (ms.card ? cur(ms.card.amount) + (ms.card.paid ? ' ✓' : '') : L('حدّد أيام الكارت', 'set the card days')) + '</b>';
+    h += 
+      '<span>' + L('الثابت من البنك والكاش', 'Fixed from bank and cash') + '</span><b>' + cur(ms.fixed) + '</b>' +
+      '<span><b>' + L('فاضل من المرتب', 'Free from salary') + (rough || ms.cardUnknown ? L(' (تقريبي)', ' (rough)') : '') + '</b></span><b class="' + (ms.free < 0 ? 'out' : '') + '" style="font-size:18px">' + cur(ms.free) + '</b></div>' +
+      '<p class="muted small" style="margin:8px 0 0">' + L('فاضل من المرتب = المرتب ناقص الكارت ناقص الثابت. الثابت اللي على الكارت داخل في كارت الشهر الجاي.', 'Free from salary = salary minus the card minus fixed expenses. Fixed expenses on the card are in next month\'s card.') +
+        (ms.cardUnknown ? ' ' + L('الكارت مش محسوب لأن أيام الكارت مش متحددة.', 'The card is not counted because the card days are not set.') : '') +
+        (rough ? ' ' + (ms.card.partial ? L('الكارت فيه مشتريات من قبل ما تبدأ المتابعة، فالرقم ممكن يكون أقل. الصق رسالة الكشف علشان يبقى مظبوط.', 'The card has purchases from before tracking began, so the number may be lower. Paste the statement SMS to make it exact.') : L('الكشف لسه مقفلش، فرقم الكارت لحد النهارده.', 'The statement has not closed yet, so the card number is up to today.')) : '') + '</p>' +
+      '<div class="btns"><button data-action="monthStartDone" data-id="' + esc(ms.key) + '">' + L('تمام', 'OK') + '</button></div></div>';
     return h;
   }
   function openAdd() {
@@ -532,6 +568,13 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   }
 
   // ----- report -----
+  // one line: the category that rose or fell most in percent
+  function bigChangeHTML(b) {
+    if (!b) return '';
+    const up = b.pct > 0;
+    return '<div class="item" data-action="catTxs" data-id="' + esc(b.id) + '" style="margin-top:8px">' + catIc(b.cat) + '<div class="tx"><b>' + L('أكبر تغيير: ', 'Biggest change: ') + esc(catName(b.cat)) + ' ' +
+      (up ? L('زاد ', 'up ') : L('قلّ ', 'down ')) + Math.abs(b.pct) + '%</b><span>' + money(b.was) + L(' ← ', ' → ') + money(b.now) + (b.sameDay ? L(' · لحد نفس اليوم من الشهر اللي فات', ' · up to the same day last month') : '') + '</span></div></div>';
+  }
   function reportHTML() {
     const t = today();
     const r = C.monthReport(S, month, t);
@@ -539,7 +582,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     let h = monthNav();
     h += '<div class="card hero" style="padding:16px"><div class="muted">' + L('إجمالي المصروف', 'Total spent') + '</div><div class="hero-n">' + money(r.total) + ' <span class="hero-c">' + cu() + '</span></div></div>';
     h += '<div class="card"><div class="kv"><span>' + L('المرتب اللي نزل', 'Salary received') + '</span><b>' + cur(r.salary) + '</b>' + (r.otherIncome ? '<span>' + L('فلوس تانية واصلة', 'Other money received') + '</span><b>' + cur(r.otherIncome) + '</b>' : '') +
-      '<span>' + L('الشهر اللي فات', 'Last month') + '</span><b>' + cur(r.prevTotal) + '</b></div></div>';
+      '<span>' + L('الشهر اللي فات', 'Last month') + '</span><b>' + cur(r.prevTotal) + '</b></div>' + bigChangeHTML(C.biggestChange(S, month, t)) + '</div>';
     if (month === C.ymOf(t)) {
       const al = C.categoryAlerts(S, month, t);
       if (al.length) h += '<div class="card"><h2>' + ic('alert', 'sm') + ' ' + L('أعلى من المعتاد', 'Higher than usual') + '</h2><div class="list">' + al.map(a => '<div class="item" data-action="catTxs" data-id="' + a.id + '">' + catIc(a.cat) + '<div class="tx"><b>' + esc(catName(a.cat)) + '</b><span>' + L('المعتاد حوالي ', 'Usually about ') + fmt(a.usual) + '</span></div><div class="am out">' + cur(a.current) + '</div></div>').join('') + '</div></div>';
@@ -1674,6 +1717,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       save(); render(); toast(L('اتحفظ', 'Saved'));
     },
     cardDaysLater: () => { S.settings.cardDaysLater = true; save(); render(); toast(L('تمام، لما تعرفهم حدّدهم من الكارت في الإعدادات.', 'OK. When you know them, set them on the card in Settings.')); },
+    openMoney: () => openMoney(),
+    moneyAcc: el => { const id = el.dataset.id; closeSheet(); actions.showAccount({ dataset: { id } }); },
+    monthStartDone: el => { S.settings.monthStartSeen = el.dataset.id; save(); render(); },
     partialOk: el => { S.settings.partialOk = el.dataset.id; save(); render(); },
     setLockAfter: el => { S.settings.lockAfter = Number(el.dataset.id); save(); render(); },
     setTheme: el => { S.settings.theme = el.dataset.id; save(); applyTheme(); render(); },

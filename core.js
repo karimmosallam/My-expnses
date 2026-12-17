@@ -395,7 +395,7 @@
       createdAt: dateTimeKey(now),
       trackingStart: dateKey(now),
       settings: { namePrefix: '', pinHash: null, pinSalt: null, lastBackup: null, quickAccount: 'cash', withdrawAccount: 'bank1', setupDone: false,
-        feeRate: 0.1, feeMin: 0.5, feeMax: 20, fxRate: 3, lang: 'ar', theme: 'auto', accent: 'violet', hiddenQuick: [], goal: null, faceId: null, lockAfter: 1, cardDaysLater: false, partialOk: null },
+        feeRate: 0.1, feeMin: 0.5, feeMax: 20, fxRate: 3, lang: 'ar', theme: 'auto', accent: 'violet', hiddenQuick: [], goal: null, faceId: null, lockAfter: 1, cardDaysLater: false, partialOk: null, monthStartSeen: null },
       // generic accounts; personal names, banks, card limit and debt come from the setup file or first-run setup
       accounts: [
         { id: 'bank1', name: 'الحساب البنكي الأول', short: 'Bank 1', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
@@ -755,6 +755,7 @@
 
   // ---------- card statement cycle ----------
   function dayIn(ym, d) { const [y, m] = ym.split('-').map(Number); return ym + '-' + pad(Math.min(d, daysInMonth(y, m))); }
+  function addDays(d, n) { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return dateKey(x); }
   function daysBetween(a, b) { return Math.round((new Date(b + 'T00:00') - new Date(a + 'T00:00')) / 86400000); }
   function dayOf(tx) { return String(tx.date).slice(0, 10); }
   // card purchases minus refunds on the card, for days after "from" up to and including "to"
@@ -783,6 +784,18 @@
     for (const tx of state.txs) if (tx.type === 'transfer' && tx.toAccountId === accId) { const d = dayOf(tx); if (d > from && d <= to) sum += round2(tx.amount); }
     return round2(sum);
   }
+  // What was paid toward the statement that closes after C0 (its period is (C0, next close]).
+  // A payment counts for the statement whose due day is the first one on or after the payment day, so payments
+  // after the due day of the statement before it count. But a late payment, made in the 10 days after that due day,
+  // first covers what was still unpaid on the statement before it, so one payment never counts twice.
+  function paidToward(state, accId, sd, dd, C0, today) {
+    const dueOf = c => dayIn(dd > sd ? ymOf(c) : addMonths(ymOf(c), 1), dd);
+    const Cm1 = dayIn(addMonths(ymOf(C0), -1), sd), prevDue = dueOf(C0);
+    const prevAmount = round2(cardSpendBetween(state, accId, Cm1, C0) + cardInstBetween(state, accId, Cm1, C0));
+    const unpaidPrev = Math.max(0, round2(prevAmount - cardPaidBetween(state, accId, dueOf(Cm1), prevDue)));
+    const lateEnd = addDays(prevDue, 10), late = cardPaidBetween(state, accId, prevDue, today < lateEnd ? today : lateEnd);
+    return Math.max(0, round2(cardPaidBetween(state, accId, prevDue, today) - Math.min(unpaidPrev, late)));
+  }
   // The card knows its statement (cut-off) day and due day.
   // dueAmount: the statement SMS total if one came for this cycle, else instalments + card purchases in the cycle
   // (opening debt is never used: it already holds all the future instalments).
@@ -804,20 +817,20 @@
       for (const tx of state.txs) if (tx.type === 'transfer' && tx.toAccountId === a.id && dayOf(tx) > C1 && dayOf(tx) <= today) paid += round2(tx.amount);
       closedAmount = Math.max(0, round2(a.statementTotal - paid)); source = 'sms';
     } else {
-      const raw = cardSpendBetween(state, a.id, C0, C1) + cardInstBetween(state, a.id, C0, C1) - cardPaidBetween(state, a.id, C1, today);
+      const raw = cardSpendBetween(state, a.id, C0, C1) + cardInstBetween(state, a.id, C0, C1) - paidToward(state, a.id, sd, dd, C0, today);
       closedAmount = Math.max(0, round2(raw)); source = 'calc';
     }
     const base = { account: a, needSetup: false, closeDate: C1, prevClose: C0, nextClose: C2 };
     const overdue = D1 < today && closedAmount > 0.005 && daysBetween(D1, today) <= 10;
     if (D1 >= today || overdue) {
       return Object.assign(base, { closed: true, overdue, dueDate: D1, daysToDue: daysBetween(today, D1), dueAmount: closedAmount, source, estimated: false,
-        unbilled: Math.max(0, cardSpendBetween(state, a.id, C1, today)), partial: source === 'calc' && C0 < state.trackingStart, period: C0 + '_' + C1, paid: closedAmount <= 0.005 });
+        unbilled: Math.max(0, cardSpendBetween(state, a.id, C1, today)), partial: source === 'calc' && addDays(C0, 1) < state.trackingStart, period: C0 + '_' + C1, paid: closedAmount <= 0.005 });
     }
     // the closed statement was paid (or long past): the next one has not closed yet, so its amount is an estimate
     const D2 = dueAfter(C2);
-    const est = Math.max(0, round2(cardSpendBetween(state, a.id, C1, today) + cardInstBetween(state, a.id, C1, C2)));
+    const est = Math.max(0, round2(cardSpendBetween(state, a.id, C1, today) + cardInstBetween(state, a.id, C1, C2) - paidToward(state, a.id, sd, dd, C1, today)));
     return Object.assign(base, { closed: false, overdue: false, dueDate: D2, daysToDue: daysBetween(today, D2), dueAmount: est, source: 'calc', estimated: true,
-      unbilled: 0, partial: C1 < state.trackingStart, period: C1 + '_' + C2, paid: false });
+      unbilled: 0, partial: addDays(C1, 1) < state.trackingStart, period: C1 + '_' + C2, paid: false });
   }
   // the lock asks again only when the app was away longer than the minutes chosen in Settings (0 = every time)
   function lockDue(lastSeen, now, minutes) {
@@ -846,6 +859,108 @@
       if (info && info.dueDate && ymOf(info.dueDate) === ym && info.statementTotal != null) card = round2(Math.max(0, info.statementTotal - info.paidSinceStatement));
     }
     return { fixed, card, total: round2(fixed + card), items, cycle: cyc };
+  }
+
+  // ---------- start of the month (the day salary arrives) ----------
+  // a month counts as full when tracking began before it, or on its 1st
+  function fullMonth(state, ym) {
+    const t0 = ymOf(state.trackingStart);
+    return ym > t0 || (ym === t0 && String(state.trackingStart).slice(8, 10) === '01');
+  }
+  // The card statement whose due date falls in month ym: the statement SMS total if one came for it, else purchases + instalments in it.
+  // Payments count for it as paidToward says.
+  function statementDueIn(state, ym, today) {
+    const a = state.accounts.find(x => x.type === 'card');
+    if (!a) return null;
+    const sd = parseInt(a.statementDay, 10), dd = parseInt(a.dueDay, 10);
+    if (!(sd >= 1 && sd <= 31) || !(dd >= 1 && dd <= 31)) return { account: a, needSetup: true };
+    const closeYm = dd > sd ? ym : addMonths(ym, -1);
+    const C1 = dayIn(closeYm, sd), C0 = dayIn(addMonths(closeYm, -1), sd), C2 = dayIn(addMonths(closeYm, 1), sd);
+    const sms = a.statementTotal != null && a.statementDate && a.statementDate >= C1 && a.statementDate < C2;
+    const closed = C1 <= today;
+    const amount = sms ? round2(a.statementTotal) : Math.max(0, round2(cardSpendBetween(state, a.id, C0, closed ? C1 : today) + cardInstBetween(state, a.id, C0, C1)));
+    // the same rule as cardCycle; the bank's statement total already takes off what was paid before it closed
+    const paidSince = sms ? cardPaidBetween(state, a.id, C1, today) : paidToward(state, a.id, sd, dd, C0, today);
+    return { account: a, needSetup: false, closeDate: C1, dueDate: dayIn(ym, dd), amount, fromSms: sms, estimated: !sms && !closed, partial: !sms && addDays(C0, 1) < state.trackingStart,
+      paid: amount > 0.005 && paidSince >= amount - 0.005, left: Math.max(0, round2(amount - paidSince)) };
+  }
+  // per category for two months, without instalments and fixed-type categories; a refund never makes a month negative
+  function catPairs(state, ym, prevYm, today, sameDay) {
+    const cur = groupSum(spendEntries(state, ym, today).filter(e => !e.fixed), e => e.cat);
+    let prevE = spendEntries(state, prevYm, today).filter(e => !e.fixed);
+    if (sameDay) { const day = +today.slice(8, 10); prevE = prevE.filter(e => +e.date.slice(8, 10) <= day); }
+    const prev = groupSum(prevE, e => e.cat);
+    return Array.from(new Set(Object.keys(cur).concat(Object.keys(prev)))).map(id => ({ id, cat: catById(state, id), now: round2(Math.max(0, cur[id] || 0)), was: round2(Math.max(0, prev[id] || 0)) }))
+      .filter(x => x.id !== 'inst' && x.cat.type !== 'fixed');
+  }
+  // The category that changed most in percent vs last month (only when last month was fully tracked).
+  // For the month still running, last month is cut at the same day so the two are fair.
+  function biggestChange(state, ym, today) {
+    const prevYm = addMonths(ym, -1);
+    if (!fullMonth(state, prevYm)) return null;
+    const running = !!today && ymOf(today) === ym;
+    let best = null;
+    for (const x of catPairs(state, ym, prevYm, today, running)) {
+      if (x.was < 100) continue; // nothing big enough to compare with
+      const pct = Math.round((x.now - x.was) / x.was * 100);
+      if (Math.abs(pct) < 10) continue;
+      if (!best || Math.abs(pct) > Math.abs(best.pct) || (Math.abs(pct) === Math.abs(best.pct) && Math.abs(x.now - x.was) > Math.abs(best.now - best.was)))
+        best = { id: x.id, cat: x.cat, pct, now: x.now, was: x.was, sameDay: running };
+    }
+    return best;
+  }
+  // The short summary shown for a week after the salary arrives. A salary on the 25th or later is for next month.
+  function monthStart(state, today) {
+    const all = state.txs.filter(t => t.type === 'income' && t.incomeKind === 'salary' && dayOf(t) <= today).sort((a, b) => a.date.localeCompare(b.date));
+    // a salary on the 25th or later is next month's, unless it is much smaller than the salary before it (a bonus)
+    const forMonth = t => {
+      const d = dayOf(t);
+      if (+d.slice(8, 10) < 25) return ymOf(d);
+      const before = all.filter(x => x.date < t.date && x.amount > 0);
+      const last = before.length ? before[before.length - 1].amount : 0;
+      return !last || t.amount >= last * 0.5 ? addMonths(ymOf(d), 1) : ymOf(d);
+    };
+    const recent = all.filter(t => daysBetween(dayOf(t), today) <= 6).reverse();
+    if (!recent.length) return null;
+    const ym = forMonth(recent[0]);
+    const sal = all.filter(t => forMonth(t) === ym);
+    const salary = round2(sal.reduce((s, t) => s + t.amount, 0));
+    const salaryDate = dayOf(sal[0]);
+    const prevYm = addMonths(ym, -1);
+    const prev = monthReport(state, prevYm, today);
+    let up = null;
+    if (fullMonth(state, prevYm) && fullMonth(state, addMonths(prevYm, -1))) {
+      for (const x of catPairs(state, prevYm, addMonths(prevYm, -1), today, false)) {
+        const diff = round2(x.now - x.was);
+        if (diff >= 100 && (!up || diff > up.diff)) up = { id: x.id, cat: x.cat, diff, now: x.now, was: x.was };
+      }
+    }
+    const st = statementDueIn(state, ym, today);
+    const card = st && !st.needSetup ? st : null;
+    const cardIds = state.accounts.filter(a => a.type === 'card').map(a => a.id);
+    // fixed expenses paid from a bank or cash this month; the ones on the card come in next month's card
+    const fixedAcc = f => {
+      if (f.accountId) return f.accountId;
+      const paid = state.txs.filter(t => t.fixedId === f.id && t.type === 'expense').sort((a, b) => b.date.localeCompare(a.date));
+      return paid.length ? paid[0].accountId : null;
+    };
+    const fixed = round2((state.fixed || []).filter(f => !cardIds.includes(fixedAcc(f))).reduce((s, f) => s + (f.amount || 0) + (f.fee || 0), 0));
+    return { ym, key: ym + ':' + sal[0].id, salary, salaryDate, spentLast: prev.total, prevYm, lastRunning: ymOf(today) === prevYm, partialLast: !fullMonth(state, prevYm), up,
+      hasCard: cardIds.length > 0, card, cardUnknown: cardIds.length > 0 && !card, fixed, free: round2(salary - (card ? card.amount : 0) - fixed) };
+  }
+  // all the money: banks, cash, grand total, and what is left after the card debt
+  function totalMoney(state, date) {
+    const bal = balances(state, date);
+    let banks = 0, cash = 0, debt = 0;
+    for (const a of state.accounts) {
+      const b = bal[a.id] || 0;
+      if (a.type === 'bank') banks += b;
+      else if (a.type === 'cash') cash += b;
+      else if (a.type === 'card') debt += Math.max(0, -b);
+    }
+    banks = round2(banks); cash = round2(cash); debt = round2(debt);
+    const total = round2(banks + cash);
+    return { banks, cash, total, debt, afterCard: round2(total - debt) };
   }
 
   // ---------- calendar ----------
@@ -1085,10 +1200,10 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-17b';
+  const APP_VERSION = '2026-12-17c';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
-    cardCycle, lockDue, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
+    cardCycle, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
     catById, account, matchAccount, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, repaidOf, lendLeft, lendKindOf, openLends, lendTotals, repayCheck, typeName, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
     monthReport, fixedStatus, suggestFixed, paidFixed, findDuplicate, findInternalPair, findIncomeForInternal, findRepayFor, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
