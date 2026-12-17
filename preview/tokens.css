@@ -1,0 +1,85 @@
+/* Masarefy design tokens. Every colour, size, radius, shadow and timing the preview uses lives here,
+   so one change here changes the whole page. Light is the default; [data-theme="dark"] swaps the colours. */
+
+@font-face { font-family: "Inter"; font-weight: 400; font-style: normal; font-display: swap; src: url("fonts/inter-400.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/inter-500.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/inter-600.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/inter-700.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 800; font-style: normal; font-display: swap; src: url("fonts/inter-800.woff2") format("woff2"); }
+
+:root {
+  /* type */
+  --font: "Inter", -apple-system, "SF Pro Text", system-ui, sans-serif;
+  --fs-xs: 11px; --fs-sm: 12.5px; --fs-md: 14px; --fs-lg: 16px; --fs-xl: 18px; --fs-2xl: 22px; --fs-3xl: 28px; --fs-hero: 46px;
+  --fw-r: 400; --fw-m: 500; --fw-s: 600; --fw-b: 700; --fw-x: 800;
+  --track-tight: -0.02em; --track-hero: -0.035em;
+
+  /* space (4px steps) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px; --sp-10: 40px;
+  --page-x: 16px;
+
+  /* shape */
+  --r-sm: 10px; --r-md: 16px; --r-lg: 22px; --r-xl: 28px; --r-pill: 999px;
+  --tap: 44px; --fab: 62px; --tabbar-h: 64px;
+  --ic-sm: 16px; --ic: 22px; --ic-lg: 28px; --row-ic: 40px; --logo-h: 26px;
+  --acc-w: 78%; --acc-h: 132px; --bar-h: 8px; --hair: 1px; --stroke: 1.8;
+  --app-max: 480px; --chip-h: 44px; --key-h: 52px; --save-h: 56px; --check: 34px; --tile-ic: 28px; --logo-ph: 32px; --row-h: 64px;
+  --seg-pad: 3px; --seg-h: 36px; --fab-ring: 3px; --grab-w: 40px; --grab-h: 5px; --dot: 6px; --dot-on: 3;
+  --ring-hero: 220px; --ring-acc: 160px; --ring-w: 28px; --focus-w: 2px;
+  --glass-blur: saturate(180%) blur(20px); --o-dim: .4; --o-soft: .7; --o-meta: .78;
+
+  /* motion */
+  --dur-fast: 120ms; --dur: 260ms; --dur-slow: 560ms; --dur-count: 900ms; --stagger: 60ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-spring: cubic-bezier(.34, 1.4, .64, 1); --press-scale: .96;
+  --rise-y: 14px; --drop-y: -10px; --drop-scale: .98; --bump-scale: 1.05; --flash-hold: 1.2s; --dur-hold: 900ms;
+
+  /* colours: light */
+  --bg: #f6f6fa; --surface: #ffffff; --surface-2: #f0f1f7; --line: #e8e9f1;
+  --text: #141626; --text-2: #4b4f66; --muted: #6b6f86;
+  --primary: #1e2246; --on-primary: #ffffff; --focus: #1e2246;
+  --gold: #e3b950; --gold-2: #f3d887; --gold-ink: #2a2006;
+  --green: #138a5a; --green-tint: #e2f5ec; --red: #c2402f; --red-tint: #fbe9e6;
+  --tint-blue: #e9ecfb; --tint-amber: #fdf1dc; --tint-pink: #fbe7f0; --tint-teal: #e0f4f1;
+
+  --hero-1: #434aa0; --hero-2: #1e2246; --hero-3: #121430; --hero-text: #ffffff; --hero-muted: rgba(220, 224, 250, .78);
+  --hero-glow: rgba(227, 185, 80, .22); --hero-sheen: rgba(255, 255, 255, .10);
+
+  --shadow-sm: 0 1px 2px rgba(20, 22, 50, .05), 0 2px 8px rgba(20, 22, 50, .05);
+  --shadow-md: 0 2px 6px rgba(20, 22, 50, .06), 0 10px 28px rgba(20, 22, 50, .09);
+  --shadow-hero: 0 14px 34px rgba(30, 34, 70, .32), 0 3px 10px rgba(30, 34, 70, .18);
+  --shadow-fab: 0 8px 22px rgba(30, 34, 70, .38);
+  --glass: rgba(255, 255, 255, .78); --glass-line: rgba(20, 22, 50, .07);
+  --backdrop: rgba(12, 14, 32, .38);
+
+  /* bank card colours (same as the app) */
+  --cib-bg: #8fd8cd; --cib-fg: #073f39;
+  --nbe-bg: #0d4f2e; --nbe-fg: #ffffff;
+  --bm-bg: #3b3e44; --bm-fg: #ffffff;
+  --cash-bg: #e3b950; --cash-fg: #2a2006;
+  --card-bg: #1e2246; --card-fg: #ffffff;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f1126; --surface: #1a1d3d; --surface-2: #23274f; --line: #2a2e58;
+  --text: #f1f0fa; --text-2: #c3c5e0; --muted: #8e92b8;
+  --primary: #e3b950; --on-primary: #1a1406; --focus: #e3b950;
+  --green: #5fd38d; --green-tint: rgba(95, 211, 141, .14); --red: #ff8a78; --red-tint: rgba(255, 138, 120, .14);
+  --tint-blue: rgba(140, 150, 255, .16); --tint-amber: rgba(227, 185, 80, .16); --tint-pink: rgba(255, 140, 190, .14); --tint-teal: rgba(120, 220, 205, .14);
+
+  --hero-1: #3a3390; --hero-2: #22265c; --hero-3: #161936; --hero-muted: rgba(200, 204, 240, .75);
+  --hero-glow: rgba(227, 185, 80, .26);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, .35);
+  --shadow-hero: 0 16px 40px rgba(0, 0, 0, .5);
+  --shadow-fab: 0 8px 24px rgba(227, 185, 80, .32);
+  --glass: rgba(22, 25, 54, .82); --glass-line: rgba(255, 255, 255, .06);
+  --backdrop: rgba(0, 0, 0, .55);
+  --card-bg: #2b2f63;
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --dur-fast: 1ms; --dur: 1ms; --dur-slow: 1ms; --dur-count: 1ms; --stagger: 0ms; --press-scale: 1; --dur-hold: 300ms; --flash-hold: 1ms; }
+}

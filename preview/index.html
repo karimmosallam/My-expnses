@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f6fa">
+<meta name="robots" content="noindex">
+<title>Masarefy look preview</title>
+<link rel="preload" href="fonts/inter-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="preview.css">
+<script>
+  /* pick the theme before the page paints, so it never flashes */
+  (function () {
+    var t = null; try { t = localStorage.getItem('masarefy_preview_theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+    var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'dark' ? '#0f1126' : '#f6f6fa');
+  })();
+</script>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top rise" style="--i:0">
+    <div>
+      <h1 class="title">Masarefy</h1>
+      <div class="sub">December 2026 · <span class="tag">Preview, made-up numbers</span></div>
+    </div>
+    <div class="top-right">
+      <div class="seg" role="radiogroup" aria-label="Theme">
+        <button class="seg-btn" role="radio" data-theme-pick="light" aria-label="Light"><svg aria-hidden="true" class="i"><use href="icons/sprite.svg#i-sun"/></svg></button>
+        <button class="seg-btn" role="radio" data-theme-pick="dark" aria-label="Dark"><svg aria-hidden="true" class="i"><use href="icons/sprite.svg#i-moon"/></svg></button>
+        <span class="seg-thumb" aria-hidden="true"></span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero rise press" style="--i:1" aria-label="Spent this month">
+      <div class="hero-label">Spent in December</div>
+      <div class="hero-num"><span class="num" id="spent" data-count="12480">0</span><span class="cur">EGP</span></div>
+      <div class="bar" role="img" aria-label="74 percent of this month's expected spending is done"><i id="bar" style="--p:.74"></i></div>
+      <div class="hero-foot">
+        <span class="hero-pay"><svg aria-hidden="true" class="i sm"><use href="icons/sprite.svg#i-receipt"/></svg>Still to pay <b><span class="num" data-count="4350">0</span> EGP</b></span>
+        <span class="hero-muted">Fixed 3,000 · Card 1,350</span>
+      </div>
+    </section>
+
+    <section class="tiles">
+      <button class="tile rise press" style="--i:2">
+        <span class="tile-top"><span class="dot-ic green"><svg aria-hidden="true" class="i sm"><use href="icons/sprite.svg#i-wallet"/></svg></span>Money to spend</span>
+        <span class="tile-num green-t"><span class="num" id="spend" data-count="15500">0</span><span class="cur">EGP</span></span>
+        <span class="tile-sub">Cash + CIB</span>
+      </button>
+      <button class="tile rise press" style="--i:3">
+        <span class="tile-top"><span class="dot-ic"><svg aria-hidden="true" class="i sm"><use href="icons/sprite.svg#i-landmark"/></svg></span>Total money</span>
+        <span class="tile-num"><span class="num" data-count="39450">0</span><span class="cur">EGP</span></span>
+        <span class="tile-sub">After card <span class="num" data-count="27900">0</span></span>
+      </button>
+    </section>
+
+    <section aria-label="Accounts">
+      <div class="sec-head rise" style="--i:4"><h2>Accounts</h2><span class="sec-note">Banks 38,250 · Cash 1,200</span></div>
+      <div class="wallet rise" style="--i:5" id="wallet"></div>
+      <div class="dots" id="dots" aria-hidden="true"></div>
+    </section>
+
+    <section aria-label="Latest activity">
+      <div class="sec-head rise" style="--i:6"><h2>Latest activity</h2><button class="link press">All</button></div>
+      <div class="list" id="list"></div>
+    </section>
+  </main>
+
+  <nav class="tabbar" aria-label="Tabs">
+    <button class="tab on press" aria-current="page"><svg aria-hidden="true" class="i"><use href="icons/sprite.svg#i-house"/></svg><span>Home</span></button>
+    <button class="tab press"><svg aria-hidden="true" class="i"><use href="icons/sprite.svg#i-list"/></svg><span>Activity</span></button>
+    <span class="fab-slot"><button class="fab press" id="fab" aria-label="Add expense"><svg aria-hidden="true" class="i lg"><use href="icons/sprite.svg#i-plus"/></svg></button></span>
+    <button class="tab press"><svg aria-hidden="true" class="i"><use href="icons/sprite.svg#i-chart-column"/></svg><span>Report</span></button>
+    <button class="tab press"><svg aria-hidden="true" class="i"><use href="icons/sprite.svg#i-settings"/></svg><span>Settings</span></button>
+  </nav>
+</div>
+
+<div class="sheet-wrap" id="sheetWrap" hidden>
+  <div class="backdrop" data-close></div>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="sheet-head"><h2 id="sheetTitle">Add expense</h2><button class="icon-btn press" data-close aria-label="Close"><svg aria-hidden="true" class="i"><use href="icons/sprite.svg#i-x"/></svg></button></div>
+    <div class="amount" aria-live="polite"><span id="amt">0</span><span class="cur">EGP</span></div>
+    <div class="chips" id="cats" role="radiogroup" aria-label="Category"></div>
+    <div class="chips" id="accs" role="radiogroup" aria-label="Account"></div>
+    <div class="keys" id="keys"></div>
+    <button class="save press" id="save" disabled>
+      <span class="save-txt">Save</span>
+      <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg>
+    </button>
+  </div>
+</div>
+
+<script src="preview.js"></script>
+</body>
+</html>
