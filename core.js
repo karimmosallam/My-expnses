@@ -395,7 +395,7 @@
       createdAt: dateTimeKey(now),
       trackingStart: dateKey(now),
       settings: { namePrefix: '', pinHash: null, pinSalt: null, lastBackup: null, quickAccount: 'cash', withdrawAccount: 'bank1', setupDone: false,
-        feeRate: 0.1, feeMin: 0.5, feeMax: 20, fxRate: 3, lang: 'ar', theme: 'auto', accent: 'violet', hiddenQuick: [], goal: null, faceId: null },
+        feeRate: 0.1, feeMin: 0.5, feeMax: 20, fxRate: 3, lang: 'ar', theme: 'auto', accent: 'violet', hiddenQuick: [], goal: null, faceId: null, lockAfter: 1, cardDaysLater: false, partialOk: null },
       // generic accounts; personal names, banks, card limit and debt come from the setup file or first-run setup
       accounts: [
         { id: 'bank1', name: 'الحساب البنكي الأول', short: 'Bank 1', bank: null, type: 'bank', digits: [], cardDigits: [], opening: 0 },
@@ -811,13 +811,20 @@
     const overdue = D1 < today && closedAmount > 0.005 && daysBetween(D1, today) <= 10;
     if (D1 >= today || overdue) {
       return Object.assign(base, { closed: true, overdue, dueDate: D1, daysToDue: daysBetween(today, D1), dueAmount: closedAmount, source, estimated: false,
-        unbilled: Math.max(0, cardSpendBetween(state, a.id, C1, today)), partial: source === 'calc' && C0 < state.trackingStart, paid: closedAmount <= 0.005 });
+        unbilled: Math.max(0, cardSpendBetween(state, a.id, C1, today)), partial: source === 'calc' && C0 < state.trackingStart, period: C0 + '_' + C1, paid: closedAmount <= 0.005 });
     }
     // the closed statement was paid (or long past): the next one has not closed yet, so its amount is an estimate
     const D2 = dueAfter(C2);
     const est = Math.max(0, round2(cardSpendBetween(state, a.id, C1, today) + cardInstBetween(state, a.id, C1, C2)));
     return Object.assign(base, { closed: false, overdue: false, dueDate: D2, daysToDue: daysBetween(today, D2), dueAmount: est, source: 'calc', estimated: true,
-      unbilled: 0, partial: C1 < state.trackingStart, paid: false });
+      unbilled: 0, partial: C1 < state.trackingStart, period: C1 + '_' + C2, paid: false });
+  }
+  // the lock asks again only when the app was away longer than the minutes chosen in Settings (0 = every time)
+  function lockDue(lastSeen, now, minutes) {
+    const m = Number(minutes);
+    if (!lastSeen || !(m > 0)) return true;
+    const gap = now - lastSeen;
+    return gap < 0 || gap >= m * 60000; // a clock set back also asks
   }
   // instalments as one line: total per month and how many months are left
   function instSummary(state, today) {
@@ -1078,10 +1085,10 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-17a';
+  const APP_VERSION = '2026-12-17b';
 
   return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
-    cardCycle, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
+    cardCycle, lockDue, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
     catById, account, matchAccount, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, repaidOf, lendLeft, lendKindOf, openLends, lendTotals, repayCheck, typeName, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
     monthReport, fixedStatus, suggestFixed, paidFixed, findDuplicate, findInternalPair, findIncomeForInternal, findRepayFor, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };

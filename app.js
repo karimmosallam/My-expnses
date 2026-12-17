@@ -179,6 +179,18 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       $('#askNo').onclick = () => done(false);
     });
   }
+  // three answers: resolves 0, 1 or 2 (the third button)
+  function ask3(msg, a, b, c) {
+    return new Promise(resolve => {
+      const wrap = $('#askWrap');
+      $('#askBox').innerHTML = '<p>' + esc(msg) + '</p><div class="btns"><button class="btn-main" id="askA">' + esc(a) + '</button><button id="askB">' + esc(b) + '</button><button id="askC">' + esc(c) + '</button></div>';
+      wrap.hidden = false;
+      const done = v => { wrap.hidden = true; $('#askBox').innerHTML = ''; resolve(v); };
+      $('#askA').onclick = () => done(0);
+      $('#askB').onclick = () => done(1);
+      $('#askC').onclick = () => done(2);
+    });
+  }
   function inDays(n) {
     if (LANG === 'en') return n === 0 ? 'today' : n === 1 ? 'tomorrow' : 'in ' + n + ' days';
     if (n === 0) return 'النهارده';
@@ -256,7 +268,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (!S.settings.setupDone) out.push({ cls: 'info', text: L('كمّل الإعداد: الأرصدة الافتتاحية وآخر أرقام الحسابات.', 'Finish setup: opening balances and the last digits of your accounts.'), btn: L('الإعداد', 'Setup'), action: 'openSetup' });
     const cyc = C.cardCycle(S, t);
     if (cyc && cyc.needSetup) {
-      if (S.settings.setupDone) out.push({ cls: 'info', text: L('حدّد يوم قفل كشف الكارت ويوم السداد علشان التطبيق يحسب المستحق.', 'Set the card statement day and due day so the app can work out the amount due.'), btn: L('حدّد', 'Set'), action: 'editAccount', id: cyc.account.id });
+      if (S.settings.setupDone && !S.settings.cardDaysLater) out.push({ cls: 'info', text: L('حدّد يوم قفل كشف الكارت ويوم السداد علشان التطبيق يحسب المستحق.', 'Set the card statement day and due day so the app can work out the amount due.'), btn: L('حدّد', 'Set'), action: 'editAccount', id: cyc.account.id, btn2: L('لسه معرفش', 'Don\'t know yet'), action2: 'cardDaysLater' });
       const card = C.cardInfo(S, 'card', t);
       if (card && card.dueDate && card.daysToDue != null && !card.statementPaid && card.daysToDue >= 0 && card.daysToDue <= 5)
         out.push({ cls: card.daysToDue <= 1 ? 'red' : '', text: (card.daysToDue === 0 ? L('النهارده آخر يوم لسداد الكارت.', 'Today is the last day to pay the card.') : L('سداد الكارت ', 'Card payment due ') + inDays(card.daysToDue) + L('، يوم ', ', on ') + dateLabel(card.dueDate) + '.'), btn: L('دفعت', 'I paid'), action: 'payCard' });
@@ -282,7 +294,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     return out;
   }
   function bannersHTML() {
-    return reminders().map(r => '<div class="banner ' + r.cls + '"><span>' + esc(r.text) + '</span><button data-action="' + r.action + '"' + (r.id ? ' data-id="' + esc(r.id) + '"' : '') + '>' + esc(r.btn) + '</button></div>').join('');
+    return reminders().map(r => '<div class="banner ' + r.cls + '"><span>' + esc(r.text) + '</span>' + (r.btn2 ? '<span class="bb">' : '') + '<button data-action="' + r.action + '"' + (r.id ? ' data-id="' + esc(r.id) + '"' : '') + '>' + esc(r.btn) + '</button>' + (r.btn2 ? '<button data-action="' + r.action2 + '">' + esc(r.btn2) + '</button></span>' : '') + '</div>').join('');
   }
 
   // ---------- render ----------
@@ -603,7 +615,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
         '<div class="small">' + (cyc.paid ? L('اتدفع ✓', 'Paid ✓') : L('ميعاد السداد ', 'Due ') + dateLabel(cyc.dueDate) + (cyc.overdue ? L(' (عدّى)', ' (overdue)') : ' · ' + inDays(cyc.daysToDue))) + '</div><span class="tag">' + esc(srcTag) + '</span></div>' +
         '<div class="stat"><span class="muted">' + L('مشتريات لسه مدخلتش كشف', 'Purchases not on a statement yet') + '</span><b>' + (cyc.closed ? cur(cyc.unbilled) : '—') + '</b>' +
         '<div class="small muted">' + (cyc.closed ? L('بعد قفل ', 'since the ') + dateLabel(cyc.closeDate) : L('كلها داخلة في الكشف الجاي', 'all in the next statement')) + '</div></div></div>';
-      if (cyc.partial) h += '<div class="warn" style="margin-top:10px">' + L('الفترة دي فيها مشتريات من قبل ما تبدأ المتابعة، فالرقم ممكن يطلع أقل من الحقيقي. الصق رسالة الكشف علشان يبقى مظبوط.', 'This period includes purchases from before tracking began, so the number may be lower than the real one. Paste the statement SMS to make it exact.') + '</div>';
+      if (cyc.partial && S.settings.partialOk !== cyc.period) h += '<div class="warn" style="margin-top:10px">' + L('الفترة دي فيها مشتريات من قبل ما تبدأ المتابعة، فالرقم ممكن يطلع أقل من الحقيقي. الصق رسالة الكشف علشان يبقى مظبوط.', 'This period includes purchases from before tracking began, so the number may be lower than the real one. Paste the statement SMS to make it exact.') +
+        '<div class="btns" style="margin-top:8px"><button data-action="partialOk" data-id="' + esc(cyc.period) + '">' + L('الرقم صح', 'The number is correct') + '</button></div></div>';
       h += '<div class="btns"><button class="btn-main" data-action="payCard">' + ic('check', 'sm') + ' ' + L('دفعت الكارت', 'I paid the card') + '</button></div>';
     }
     const is = C.instSummary(S, t);
@@ -676,6 +689,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       '<button class="btn-block" data-action="exportCSV">' + L('⬇️ تصدير الشهر الحالي لإكسل', '⬇️ Export this month to a spreadsheet') + '</button>');
     const fidOk = !!(window.PublicKeyCredential && navigator.credentials);
     h += sec('lock', '<h2>' + L('القفل', 'Lock') + '</h2>', '<p class="muted small">' + (st.pinHash ? L('القفل شغال.', 'The lock is on.') : L('القفل مش شغال.', 'The lock is off.')) + L(' القفل بيمنع حد يفتح التطبيق من موبايلك، بس البيانات نفسها مش متشفرة.', ' It stops others opening the app on your phone, but the data itself is not encrypted.') + '</p><div class="btns"><button data-action="setPin">' + (st.pinHash ? L('غيّر الرقم السري', 'Change PIN') : L('شغّل القفل', 'Turn on the lock')) + '</button>' + (st.pinHash ? '<button class="btn-red" data-action="removePin">' + L('شيل القفل', 'Remove the lock') + '</button>' : '') + '</div>' +
+      (st.pinHash ? '<label class="f">' + L('اقفل التطبيق لو سبته أكتر من', 'Lock the app when away for more than') + '</label><div class="seg">' +
+        [[0, L('على طول', 'Always')], [1, L('دقيقة', '1 min')], [5, L('5 دقايق', '5 min')], [15, L('15 دقيقة', '15 min')]].map(x => '<button data-action="setLockAfter" data-id="' + x[0] + '" class="' + (Number(st.lockAfter == null ? 1 : st.lockAfter) === x[0] ? 'on' : '') + '">' + x[1] + '</button>').join('') + '</div>' : '') +
       (st.pinHash ? '<hr><div class="row"><span>' + ic('faceid', 'sm') + ' Face ID</span><b>' + (st.faceId ? L('شغّال', 'On') : L('مش شغّال', 'Off')) + '</b></div><p class="muted small">' + L('Face ID بيفتح التطبيق بدل الرقم، والرقم السري بيفضل شغال دايماً كاحتياطي.', 'Face ID opens the app instead of the PIN. The PIN always keeps working as a backup.') + '</p>' +
         (st.faceId ? '<button class="btn-red btn-block" data-action="removeFace">' + L('شيل Face ID', 'Remove Face ID') + '</button>' : (fidOk ? '<button class="btn-block" data-action="addFace">' + L('شغّل Face ID', 'Turn on Face ID') + '</button>' : '<p class="muted small">' + L('المتصفح ده مبيدعمش Face ID.', 'This browser does not support Face ID.') + '</p>')) : '<p class="muted small">' + L('شغّل القفل بالرقم السري الأول علشان تقدر تضيف Face ID.', 'Turn on the PIN lock first to add Face ID.') + '</p>'));
     h += sec('danger', '<h2>' + L('مسح البيانات', 'Erase data') + '</h2>', '<button class="btn-red btn-block" data-action="resetAll">' + L('مسح كل البيانات', 'Erase all data') + '</button>');
@@ -1174,8 +1189,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       const feeCtx = (pk === 'withdrawal' || (pk === 'transfer_out' && d.parsed.instapay)) && chkId === tx.accountId && (d.accountSure ? tx.accountId === d.msgAcc : !!d.rememberDigits);
       const gap = !later && feeCtx ? C.detectFeeGap(mine, bc, 20) : null;
       if (gap) {
-        const asFee = await ask(L('الرصيد في الرسالة أقل من التطبيق بـ ' + fmt(gap) + '. غالباً دي رسوم.', 'The balance in the message is ' + fmt(gap) + ' lower than the app. This is probably a fee.'), L('سجّلها رسوم', 'Record as fee'), L('صحّح الرصيد بس', 'Just correct balance'));
-        if (asFee) { addTx(C.makeFeeTx(tx, gap, chkId)); save(); render(); toast(L('اتسجلت رسوم ', 'Fee recorded ') + fmt(gap)); }
+        const pick = await ask3(L('الرصيد في الرسالة أقل من التطبيق بـ ' + fmt(gap) + '. غالباً دي رسوم.', 'The balance in the message is ' + fmt(gap) + ' lower than the app. This is probably a fee.'), L('سجّلها رسوم', 'Record as fee'), L('صحّح الرصيد بس', 'Just correct balance'), L('سيبه', 'Leave it'));
+        if (pick === 2) { /* leave it: change nothing */ }
+        else if (pick === 0) { addTx(C.makeFeeTx(tx, gap, chkId)); save(); render(); toast(L('اتسجلت رسوم ', 'Fee recorded ') + fmt(gap)); }
         else { addTx({ type: 'adjust', amount: C.round2(bc - mine), accountId: chkId, date: tx.date, note: L('تصحيح من رصيد الرسالة', 'Correction from the message balance'), source: 'system' }); save(); render(); toast(L('اتصحح الرصيد', 'Balance corrected')); }
       } else if (!later && Math.abs(mine - bc) > 0.01) {
         const ok = await ask(L('الرصيد المتاح في الرسالة ' + fmt(bc) + '، والتطبيق حاسب ' + fmt(mine) + '. أصحح رصيد ' + chkAcc.name + ' في التطبيق؟ التصحيح مش بيتحسب مصروف.',
@@ -1304,7 +1320,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (card && $('#sDebt')) {
       const debt = C.toNum(C.normDigits($('#sDebt').value)); card.opening = isFinite(debt) ? -C.round2(Math.abs(debt)) : 0;
       const lim = C.toNum(C.normDigits($('#sLimit').value)); if (isFinite(lim)) card.limit = C.round2(lim);
-      card.statementDay = dayOrNull($('#sStmt').value); card.dueDay = dayOrNull($('#sDueDay').value);
+      card.statementDay = dayOrNull($('#sStmt').value); card.dueDay = dayOrNull($('#sDueDay').value); if (card.statementDay && card.dueDay) S.settings.cardDaysLater = false;
       fillCardDueDate(card);
     }
     if ($('#sName')) S.settings.namePrefix = $('#sName').value.trim();
@@ -1321,8 +1337,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       '<label class="f">' + L('آخر ٤ أرقام من كارت الخصم المربوط بالحساب', 'Last 4 digits of the debit card linked to the account') + '</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">';
     if (a.type === 'card') h += '<label class="f">' + L('آخر ٤ أرقام من الكارت', 'Last 4 digits of the card') + '</label><input id="aCard" inputmode="numeric" class="ltr" value="' + esc(a.cardDigits.join(', ')) + '">' +
       '<label class="f">' + L('الحد الائتماني', 'Credit limit') + '</label><input id="aLimit" inputmode="decimal" value="' + esc(a.limit) + '">' +
-      '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف (31 = آخر يوم في الشهر)', 'Statement (cut-off) day (31 = last day of the month)') + '</label><input id="aStmt" inputmode="numeric" placeholder="1-31" value="' + esc(a.statementDay || (a.dueDay ? '' : 31)) + '"></div><div><label class="f">' + L('يوم السداد', 'Payment due day') + '</label><input id="aDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(a.dueDay || '') + '"></div></div>';
-    if (a.type !== 'card') h += '<label class="f">' + L('الرصيد الافتتاحي', 'Opening balance') + '</label><input id="aOpen" inputmode="decimal" value="' + esc(a.opening) + '">';
+      '<div class="grid2"><div><label class="f">' + L('يوم قفل الكشف (31 = آخر يوم في الشهر)', 'Statement (cut-off) day (31 = last day of the month)') + '</label><input id="aStmt" inputmode="numeric" placeholder="1-31" value="' + esc(a.statementDay || 31) + '"></div><div><label class="f">' + L('يوم السداد', 'Payment due day') + '</label><input id="aDueDay" inputmode="numeric" placeholder="1-31" value="' + esc(a.dueDay || '') + '"></div></div>';
+    if (a.type !== 'card') h += '<label class="f">' + L('الرصيد الافتتاحي (يوم ما بدأت تستخدم التطبيق)', 'Opening balance (the day you started using the app)') + '</label><input id="aOpen" inputmode="decimal" value="' + esc(a.opening) + '">' +
+      (S.settings.setupDone ? '<p class="muted small">' + L('ده رصيد البداية بس. علشان تظبط رصيد النهارده استخدم «صحّح الرصيد الحالي» تحت.', 'This is only the starting balance. To fix today\'s balance use "Correct the current balance" below.') + '</p>' : '');
     else h += '<label class="f">' + L('المستخدم من الكارت يوم البداية', 'Used on the card at the start') + '</label><input id="aOpen" inputmode="decimal" value="' + esc(-a.opening) + '"><p class="muted small">' + L('الرقم ده فيه كل المشتريات القديمة والأقساط الجاية، فمتسجلهمش تاني.', 'This number already includes all past purchases and future instalments, so do not record them again.') + '</p>';
     h += '<div class="btns"><button class="btn-main" data-action="saveAccount">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
     if (a.type !== 'cash') h += '<button class="btn-block" data-action="adjustBalance">' + L('صحّح الرصيد الحالي', 'Correct the current balance') + '</button>';
@@ -1331,12 +1348,23 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   function splitDigits(s) { return C.normDigits(s || '').split(/[,،\s]+/).map(x => x.replace(/\D/g, '')).filter(x => x.length >= 3).map(x => x.slice(-4)); }
   function saveAccount() {
     const a = acc(draft.acc);
+    let days = null;
+    if ($('#aStmt')) {
+      // both card days or neither: say which one is missing instead of saving half
+      const sv = $('#aStmt').value.trim(), dv = $('#aDueDay').value.trim();
+      const sd = dayOrNull(sv), dd = dayOrNull(dv);
+      const miss = [];
+      if (!sd && (sv || dv)) miss.push(L('يوم قفل الكشف', 'the statement day'));
+      if (!dd && (sv || dv)) miss.push(L('يوم السداد', 'the due day'));
+      if (miss.length) { toast(L('اكتب ', 'Enter ') + miss.join(L(' و', ' and ')) + L(' (رقم من 1 لـ 31)، أو امسح الخانتين لو لسه معرفش.', ' (a number from 1 to 31), or clear both if you don\'t know yet.'), null, null, 6000); return; }
+      days = { sd, dd };
+    }
     const name = $('#aName').value.trim(); if (name && name !== accLabel(a)) a.name = name;
     if ($('#aBank')) a.bank = $('#aBank').value || null;
     if ($('#aDigits')) a.digits = splitDigits($('#aDigits').value);
     if ($('#aCard')) a.cardDigits = splitDigits($('#aCard').value);
     if ($('#aLimit')) { const l = C.toNum(C.normDigits($('#aLimit').value)); if (isFinite(l)) a.limit = l; }
-    if ($('#aStmt')) { a.statementDay = dayOrNull($('#aStmt').value); a.dueDay = dayOrNull($('#aDueDay').value); fillCardDueDate(a); }
+    if (days) { a.statementDay = days.sd; a.dueDay = days.dd; fillCardDueDate(a); if (days.sd && days.dd) S.settings.cardDaysLater = false; }
     const o = C.toNum(C.normDigits($('#aOpen').value)); if (isFinite(o)) a.opening = a.type === 'card' ? -C.round2(o) : C.round2(o);
     save(); closeSheet(); render(); toast(L('اتحفظ', 'Saved'));
   }
@@ -1496,7 +1524,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
         challenge: crypto.getRandomValues(new Uint8Array(32)), rp: { name: 'Masarefy', id: location.hostname },
         user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'masarefy', displayName: 'Masarefy' },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
-        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' }, attestation: 'none', timeout: 60000 } });
+        authenticatorSelection: { authenticatorAttachment: 'platform', residentKey: 'preferred', userVerification: 'required' }, hints: ['client-device'], attestation: 'none', timeout: 60000 } });
       if (!cred) throw new Error('none');
       S.settings.faceId = { credId: b64u(cred.rawId) }; save(); render(); toast(L('Face ID اشتغل. الرقم السري لسه شغال كاحتياطي.', 'Face ID is on. The PIN still works as a backup.'));
     } catch (e) { toast(L('مقدرتش أشغّل Face ID. الرقم السري لسه شغال.', 'Could not turn on Face ID. The PIN still works.')); }
@@ -1513,9 +1541,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const el = $('#lock');
     const face = !!S.settings.faceId;
     el.innerHTML = ic('lock') + '<b>' + L('مصاريفي', 'Masarefy') + '</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off" aria-label="' + L('الرقم السري', 'PIN') + '"><button class="btn-main" id="pinGo">' + L('افتح', 'Unlock') + '</button>' +
-      (face ? '<button id="faceGo">' + ic('faceid', 'sm') + ' ' + L('افتح بـ Face ID', 'Unlock with Face ID') + '</button>' : '') + '<div class="muted small" id="pinMsg"></div>';
+      '<div class="muted small" id="pinMsg">' + (face ? L('Face ID بيشتغل لوحده. لو موقفش، اضغط في أي حتة.', 'Face ID starts by itself. If it does not, tap anywhere.') : '') + '</div>';
     el.hidden = false;
-    const unlock = () => { el.hidden = true; el.innerHTML = ''; };
+    const unlock = () => { el.hidden = true; el.innerHTML = ''; el.onclick = null; el._tryFace = null; };
     const go = async () => {
       const h = await hashPin(C.normDigits($('#pinIn').value), S.settings.pinSalt);
       if (h === S.settings.pinHash) unlock();
@@ -1524,13 +1552,20 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     $('#pinGo').onclick = go;
     $('#pinIn').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     if (face) {
+      let busy = false;
       const tryFace = async silent => {
-        if (await faceVerify()) unlock();
-        else if (!silent && $('#pinMsg')) $('#pinMsg').textContent = L('Face ID مشتغلش، اكتب الرقم السري.', 'Face ID did not work, type your PIN.');
+        if (busy || el.hidden) return;
+        busy = true;
+        const ok = await faceVerify();
+        busy = false;
+        if (ok) unlock();
+        else if (!silent && $('#pinMsg')) $('#pinMsg').textContent = L('Face ID مشتغلش. اضغط تاني، أو اكتب الرقم السري.', 'Face ID did not work. Tap again, or type your PIN.');
       };
-      $('#faceGo').onclick = () => tryFace(false);
-    }
-    setTimeout(() => $('#pinIn') && $('#pinIn').focus(), 100);
+      // any tap on the lock screen (not on the PIN box or its button) tries Face ID again
+      el.onclick = e => { if (e.target.closest('input, button')) return; tryFace(false); };
+      el._tryFace = tryFace;
+      setTimeout(() => tryFace(true), 300);
+    } else setTimeout(() => $('#pinIn') && $('#pinIn').focus(), 100);
   }
 
   // ---------- events ----------
@@ -1638,6 +1673,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       S.settings.fxRate = num('#setFxRate', cfg.fx);
       save(); render(); toast(L('اتحفظ', 'Saved'));
     },
+    cardDaysLater: () => { S.settings.cardDaysLater = true; save(); render(); toast(L('تمام، لما تعرفهم حدّدهم من الكارت في الإعدادات.', 'OK. When you know them, set them on the card in Settings.')); },
+    partialOk: el => { S.settings.partialOk = el.dataset.id; save(); render(); },
+    setLockAfter: el => { S.settings.lockAfter = Number(el.dataset.id); save(); render(); },
     setTheme: el => { S.settings.theme = el.dataset.id; save(); applyTheme(); render(); },
     setAccent: el => { S.settings.accent = el.dataset.id; save(); applyTheme(); render(); },
     setLang: el => { S.settings.lang = el.dataset.id === 'en' ? 'en' : 'ar'; save(); applyLang(); renderTabs(); render(); },
@@ -1736,7 +1774,10 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   applyLang(); applyTheme(); renderTabs();
   if (C.rollDueDate(acc('card'), today())) save();
   render();
-  if (S.settings.pinHash) showLock();
+  const SEEN_KEY = 'masarefy_seen';
+  const lastSeen = () => { try { return Number(localStorage.getItem(SEEN_KEY)) || 0; } catch (e) { return 0; } };
+  const markSeen = () => { try { localStorage.setItem(SEEN_KEY, String(Date.now())); } catch (e) {} };
+  if (S.settings.pinHash && C.lockDue(lastSeen(), Date.now(), S.settings.lockAfter)) showLock();
   else if (!S.settings.setupDone && !S.txs.length) openSetup();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     let reloading = false;
@@ -1753,9 +1794,11 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   // refresh "today" when coming back to the app
   let hiddenAt = 0;
+  window.addEventListener('pagehide', () => { if ($('#lock').hidden) markSeen(); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = Date.now(); return; }
-    if (S.settings.pinHash && hiddenAt && Date.now() - hiddenAt > 60000 && $('#lock').hidden) showLock();
+    if (document.hidden) { hiddenAt = Date.now(); if ($('#lock').hidden) markSeen(); return; }
+    if (S.settings.pinHash && hiddenAt && C.lockDue(hiddenAt, Date.now(), S.settings.lockAfter) && $('#lock').hidden) showLock();
+    else if (!$('#lock').hidden && $('#lock')._tryFace) $('#lock')._tryFace(true); // back to the app with the lock still up: try Face ID again
     if (C.rollDueDate(acc('card'), today())) save();
     if (!sheetOpen()) render();
   });
