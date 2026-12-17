@@ -122,17 +122,20 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   // bank colours: CIB light teal, NBE dark green with gold, Banque Misr dark grey with gold
   const BANK_STYLE = { CIB: { bg: '#8fd8cd', fg: '#073f39', mk: '#073f39' }, NBE: { bg: '#0d4f2e', fg: '#ffffff', mk: '#e3b950' }, BM: { bg: '#3b3e44', fg: '#ffffff', mk: '#e3b950' } };
   const BANK_MARK = { CIB: 'CIB', NBE: 'NBE', BM: 'BM' };
+  // the bank's logo on a small white chip; the name in the bank's colour shows if the picture can't load
+  const BANK_LOGO = { CIB: 'icons/logos/cib.png', NBE: 'icons/logos/nbe.png', BM: 'icons/logos/bm.png' };
+  function logoImg(bank) { return '<img class="blogo" src="' + BANK_LOGO[bank] + '" alt="' + BANK_MARK[bank] + '" data-fallback="1">'; }
   function acctBadge(a) {
-    const bs = a.bank && BANK_STYLE[a.bank];
-    if (bs) return '<div class="bank" style="--bc:' + bs.bg + ';color:' + bs.mk + '">' + BANK_MARK[a.bank] + '</div>';
+    const bs = a.bank && Object.prototype.hasOwnProperty.call(BANK_STYLE, a.bank) && BANK_STYLE[a.bank];
+    if (bs) return '<div class="bank has-logo" style="--bc:' + bs.bg + ';color:' + bs.mk + '">' + logoImg(a.bank) + '</div>';
     return '<div class="bank" style="--bc:#64748b">' + ic(a.type === 'cash' ? 'cash' : a.type === 'card' ? 'card' : 'bank') + '</div>';
   }  // an account as a small bank card: bank mark, balance, name and the last 4 digits saved on the phone
   function acctCard(a, amountHTML, action) {
-    const bs = a.bank && BANK_STYLE[a.bank];
+    const bs = a.bank && Object.prototype.hasOwnProperty.call(BANK_STYLE, a.bank) && BANK_STYLE[a.bank];
     const cls = bs ? 'acard' : a.type === 'cash' ? 'acard ac-cash' : 'acard ac-plain';
     const style = bs ? ' style="--abg:' + bs.bg + ';--afg:' + bs.fg + ';--amk:' + bs.mk + '"' : '';
     const d = (a.type === 'card' ? (a.cardDigits[0] || a.digits[0]) : a.digits[0]) || ''; // a debit card can be shared by two accounts, so a bank tile shows only its own account digits
-    const mark = bs ? BANK_MARK[a.bank] : ic(a.type === 'cash' ? 'cash' : a.type === 'card' ? 'card' : 'bank', 'sm');
+    const mark = bs ? '<span class="ac-logo">' + logoImg(a.bank) + '</span>' : ic(a.type === 'cash' ? 'cash' : a.type === 'card' ? 'card' : 'bank', 'sm');
     return '<div class="' + cls + '"' + style + ' data-action="' + action + '" data-id="' + a.id + '"><div class="ac-top"><span class="ac-mark">' + mark + '</span>' +
       (a.type === 'cash' ? '' : '<span class="ac-chip"></span>') + '</div><div class="ac-bal">' + amountHTML + '</div>' +
       '<div class="ac-bottom"><span class="ac-name">' + esc(accLabel(a)) + '</span>' + (d ? '<span class="ac-num">•••• ' + esc(String(d).slice(-4)) + '</span>' : '') + '</div></div>';
@@ -1801,6 +1804,13 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   document.addEventListener('mousedown', lpStart); document.addEventListener('mousemove', lpMove); document.addEventListener('mouseup', lpEnd);
   document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-qb]')) e.preventDefault(); });
 
+  // a bank logo that fails to load turns back into the bank's short name in its colour
+  document.addEventListener('error', e => {
+    const im = e.target;
+    if (!im || im.tagName !== 'IMG' || !im.dataset.fallback) return;
+    const p = im.parentNode; if (p) p.classList.add('no-logo');
+    im.replaceWith(document.createTextNode(im.alt));
+  }, true);
   document.addEventListener('click', e => {
     const qb = e.target.closest('[data-qb]');
     if (qb) {
