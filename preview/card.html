@@ -63,13 +63,13 @@
   .bmc-visa b { display: block; font-size: 28px; font-weight: 800; font-style: italic; letter-spacing: -.02em; }
   .bmc-visa span { font-size: 11px; font-style: italic; opacity: .9; }
   /* summary box, like the bank app */
-  .sum { padding: var(--sp-5) var(--sp-5) var(--sp-4); border-radius: 20px; }
+  .sum { margin-top: var(--sp-4); padding: var(--sp-5) var(--sp-5) var(--sp-4); border-radius: 20px; }
   .sum-top { display: flex; align-items: center; gap: var(--sp-4); }
   .gauge { position: relative; width: 104px; height: 104px; flex: 0 0 104px; }
   .gauge svg { width: 100%; height: 100%; transform: rotate(135deg); }
   .gauge .bg { stroke: var(--line); }
   .gauge .fg { stroke: var(--bm-green); stroke-dasharray: 0 999; transition: stroke-dasharray 1s cubic-bezier(.2,.8,.2,1); }
-  .gauge b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+  .gauge b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
   .gauge b small { font-size: 13px; font-weight: 600; color: var(--muted); margin-inline-start: 1px; }
   .sum-h { font-size: var(--fs-md); font-weight: var(--fw-b); }
   .sum-c { font-size: var(--fs-sm); color: var(--muted); margin-top: 6px; }
