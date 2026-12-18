@@ -1,3 +1,4 @@
+# Deploys the notifications server (Cloudflare Worker) from server/.
 # Deploys the notifications server (folder server/) to Cloudflare Workers.
 # It uses two repository secrets that the owner added: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 # No key is kept here: the server makes its own push keys on first use and keeps them in its own storage.
