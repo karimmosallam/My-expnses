@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Masarefy Card page looks</title>
+<link rel="stylesheet" href="../tokens.css">
+<link rel="stylesheet" href="../styles.css">
+<script>
+  /* light or dark from the phone, before the page paints */
+  (function () {
+    var t = null; try { t = localStorage.getItem('masarefy_preview_theme'); } catch (e) {}
+    if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<style>
+  /* only for this preview page; made-up numbers, nothing is saved */
+  body { padding-bottom: var(--sp-10); }
+  .pv-bar { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: calc(var(--sp-2) + var(--safe-t)) var(--page-x) var(--sp-2); max-width: var(--app-max); margin: 0 auto; }
+  .pv-bar .row { gap: var(--sp-2); }
+  .pv-bar h1 { margin: 0; font-size: var(--fs-2xl); font-weight: var(--fw-x); letter-spacing: var(--track-tight); }
+  .pv-note { font-size: var(--fs-sm); color: var(--muted); margin: var(--sp-2) 0 0; }
+  .pv-theme { flex: 0 0 auto; }
+  .opt[hidden] { display: none; }
+  .ttl { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 2px var(--sp-3); }
+  .ttl h2 { margin: 0; font-size: var(--fs-3xl); font-weight: var(--fw-x); letter-spacing: var(--track-tight); flex: 1; }
+  .back { width: var(--tap); height: var(--tap); padding: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow-sm); color: var(--text); }
+  .back svg { transform: rotate(180deg); }
+  .bd { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-2) var(--sp-3); font-size: var(--fs-md); align-items: baseline; }
+  .bd b { font-variant-numeric: tabular-nums; text-align: end; }
+  .bd .tot { border-top: var(--hair) solid var(--line); padding-top: var(--sp-2); font-weight: var(--fw-b); font-size: var(--fs-lg); }
+  .bd .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 8px; vertical-align: 1px; }
+  .split { display: flex; height: 10px; border-radius: var(--r-pill); overflow: hidden; margin: var(--sp-3) 0 var(--sp-1); background: var(--surface-2); }
+  .split i { display: block; height: 100%; }
+  .c-pur { background: var(--accent); } .c-ins { background: var(--gold); }
+  .wcard.big { flex: none; max-width: none; width: 100%; height: 196px; }
+  .wcard .ubar { height: 6px; border-radius: var(--r-pill); background: var(--hero-chip); overflow: hidden; margin-top: var(--sp-2); }
+  .wcard .ubar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-2)); border-radius: inherit; }
+  .chipnum { font-family: monospace; letter-spacing: 2px; }
+  .months { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--sp-2); align-items: end; height: 120px; margin-top: var(--sp-3); }
+  .months div { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; font-size: var(--fs-xs); color: var(--muted); }
+  .months i { display: block; width: 100%; max-width: 30px; border-radius: 6px 6px 3px 3px; background: var(--gold); }
+  .months div:first-child i { background: var(--accent); }
+  .months b { font-size: var(--fs-2xs); color: var(--text); font-variant-numeric: tabular-nums; }
+  .tl { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: var(--sp-4) 0 var(--sp-2); text-align: center; font-size: var(--fs-sm); }
+  .tl::before { content: ""; position: absolute; top: 9px; left: 16%; right: 16%; height: 4px; border-radius: 4px; background: var(--surface-2); }
+  .tl::after { content: ""; position: absolute; top: 9px; left: 16%; width: calc(68% * var(--p)); height: 4px; border-radius: 4px; background: var(--accent); }
+  .tl > div { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .tl i { width: 22px; height: 22px; border-radius: 50%; background: var(--card); border: 4px solid var(--surface-2); }
+  .tl i.on { border-color: var(--accent); }
+  .tl b { font-size: var(--fs-md); }
+  .tl span { color: var(--muted); font-size: var(--fs-xs); }
+  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
+  .three .stat b { font-size: var(--fs-md); }
+  .pchips { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+  .pchips span { font-size: var(--fs-sm); background: var(--surface-2); border-radius: var(--r-pill); padding: 5px 11px; font-weight: var(--fw-s); }
+  .left-tag { font-size: var(--fs-xs); font-weight: var(--fw-s); padding: 3px 9px; border-radius: var(--r-pill); background: var(--accent2); color: var(--accent); white-space: nowrap; }
+  .left-tag.soon { background: var(--greenbg); background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
+  details.how { margin-top: var(--sp-3); }
+  details.how summary { color: var(--accent); font-weight: var(--fw-s); font-size: var(--fs-md); min-height: var(--tap); display: flex; align-items: center; }
+  details.how p { font-size: var(--fs-sm); color: var(--muted); margin: var(--sp-1) 0; }
+  .order { font-size: var(--fs-sm); color: var(--muted); margin: 0 2px var(--sp-2); }
+</style>
+</head>
+<body>
+<div class="pv-bar">
+  <div class="row">
+    <h1>Card page looks</h1>
+    <div class="seg pv-theme"><button data-theme-pick="light">Light</button><button data-theme-pick="dark">Dark</button></div>
+  </div>
+  <div class="seg" style="margin-top:var(--sp-2)"><button data-opt="1" class="on">Look 1</button><button data-opt="2">Look 2</button><button data-opt="3">Look 3</button></div>
+  <p class="pv-note">Made-up numbers. Nothing here touches your data.</p>
+</div>
+<main>
+
+<!-- ============ LOOK 1: payment first ============ -->
+<section class="opt" data-opt="1">
+  <p class="order">Order: what to pay → what's in it → the card → instalments → next months.</p>
+  <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
+  <section class="hero rise" style="--i:0">
+    <div class="hero-top"><span>To pay by 1 Jan</span><span class="tag">So far</span></div>
+    <div class="hero-n"><bdi class="n">7,970.40</bdi> <span class="hero-c">EGP</span></div>
+    <div class="hero-sub">Statement closes 31 Dec, in 13 days</div>
+    <div class="mbar"><i style="--p:.58"></i></div>
+    <button class="hero-pay"><span data-i="check"></span>&nbsp;I paid the card</button>
+  </section>
+  <div class="card rise" style="--i:1">
+    <h2>What's in this payment</h2>
+    <div class="split"><i class="c-pur" style="width:39%"></i><i class="c-ins" style="width:61%"></i></div>
+    <div class="bd">
+      <span><i class="dot c-pur"></i>Purchases in December</span><b>3,120.40</b>
+      <span><i class="dot c-ins"></i>Instalments in December</span><b>4,850.00</b>
+      <span class="tot">Total to pay</span><b class="tot">7,970.40 <span class="small muted">EGP</span></b>
+    </div>
+  </div>
+  <div class="sec-head"><h2>The card</h2></div>
+  <div class="wcard wc-card big rise" style="--i:2">
+    <div class="wc-top"><span class="wc-name">Visa Platinum</span><span class="wc-mark"><span class="ac-logo"><img class="blogo" src="../icons/logos/bm.png" alt="BM"></span></span></div>
+    <div><div class="small" style="opacity:.8">Owed in total</div><div class="wc-bal"><bdi class="n">−21,300.00</bdi> <span class="hero-c">EGP</span></div></div>
+    <div><div class="ubar"><i style="width:35.5%"></i></div>
+    <div class="wc-meta" style="margin-top:6px"><span>Available 38,700 of 60,000</span><span class="ac-num">•••• 0000</span></div></div>
+  </div>
+  <div class="sec-head"><h2>Instalments</h2><span class="muted">4,850 a month</span></div>
+  <div class="card list" style="padding-top:var(--sp-1);padding-bottom:var(--sp-1)">
+    <div class="item"><div class="tx"><b>Phone</b><span>8 of 12 paid · ends Apr 2027</span><div class="bar"><i style="width:67%"></i></div></div><div class="am">1,450.00</div></div>
+    <div class="item"><div class="tx"><b>Laptop</b><span>3 of 18 paid · ends Jun 2028</span><div class="bar"><i style="width:17%"></i></div></div><div class="am">1,900.00</div></div>
+    <div class="item"><div class="tx"><b>Fridge</b><span>10 of 12 paid · ends Feb 2027</span><div class="bar"><i style="width:83%"></i></div></div><div class="am">900.00</div></div>
+    <div class="item"><div class="tx"><b>Course</b><span>2 of 6 paid · ends Apr 2027</span><div class="bar"><i style="width:33%"></i></div></div><div class="am">600.00</div></div>
+  </div>
+  <button class="btn-block" style="width:100%"><span data-i="plus"></span>&nbsp;New instalment purchase</button>
+  <div class="card">
+    <h2>Instalments in the next months</h2>
+    <div class="months">
+      <div><b>4,850</b><i style="height:80px"></i>Jan</div><div><b>4,850</b><i style="height:80px"></i>Feb</div><div><b>3,950</b><i style="height:65px"></i>Mar</div>
+      <div><b>3,950</b><i style="height:65px"></i>Apr</div><div><b>1,900</b><i style="height:31px"></i>May</div><div><b>1,900</b><i style="height:31px"></i>Jun</div>
+    </div>
+  </div>
+  <details class="how"><summary>How the card is counted</summary>
+    <p>A purchase counts as spending on the day you buy.</p>
+    <p>Paying the card moves money between your accounts, so it is not spending.</p>
+    <p>Purchases in the last 2 or 3 days of a month can land on next month's statement.</p>
+  </details>
+</section>
+
+<!-- ============ LOOK 2: card first ============ -->
+<section class="opt" data-opt="2" hidden>
+  <p class="order">Order: the card → next payment → what's in it → instalments → next months.</p>
+  <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
+  <div class="wcard wc-card big rise" style="--i:0;height:214px">
+    <div class="wc-top"><span class="wc-name">Visa Platinum</span><span class="wc-mark"><span class="ac-logo"><img class="blogo" src="../icons/logos/bm.png" alt="BM"></span></span></div>
+    <div class="chipnum small" style="opacity:.7">•••• •••• •••• 0000</div>
+    <div><div class="small" style="opacity:.8">Owed in total</div><div class="wc-bal"><bdi class="n">−21,300.00</bdi> <span class="hero-c">EGP</span></div></div>
+    <div><div class="ubar"><i style="width:35.5%"></i></div>
+    <div class="wc-meta" style="margin-top:6px"><span>Available 38,700</span><span>Limit 60,000</span></div></div>
+  </div>
+  <div class="two rise" style="--i:1;margin-top:var(--sp-3)">
+    <div class="stat main"><span class="muted">Next payment</span><b>7,970.40</b><div class="small">By 1 Jan · in 14 days</div><span class="tag">So far</span></div>
+    <div class="stat"><span class="muted">Instalments left</span><b>46,350</b><div class="small muted">Last one in Jun 2028</div></div>
+  </div>
+  <div class="btns"><button class="btn-main"><span data-i="check"></span>&nbsp;I paid the card</button><button><span data-i="plus"></span>&nbsp;New instalment</button></div>
+  <div class="card">
+    <div class="bd">
+      <span>Purchases in December</span><b>3,120.40</b>
+      <span>Instalments in December</span><b>4,850.00</b>
+      <span class="tot">Next payment</span><b class="tot">7,970.40 <span class="small muted">EGP</span></b>
+    </div>
+  </div>
+  <div class="sec-head"><h2>Instalments</h2><span class="muted">4 running · 9 months left</span></div>
+  <div class="seg" style="margin-bottom:var(--sp-2)"><button class="on">Running (4)</button><button>Finished (3)</button></div>
+  <div class="card list" style="padding-top:var(--sp-1);padding-bottom:var(--sp-1)">
+    <div class="item"><span class="ic" data-i="inst"></span><div class="tx"><b>Laptop</b><span>15 left · ends Jun 2028</span></div><div class="am">1,900.00</div></div>
+    <div class="item"><span class="ic" data-i="inst"></span><div class="tx"><b>Phone</b><span>4 left · ends Apr 2027</span></div><div class="am">1,450.00</div></div>
+    <div class="item"><span class="ic" data-i="inst"></span><div class="tx"><b>Fridge</b><span>2 left · ends Feb 2027</span></div><div class="am">900.00</div></div>
+    <div class="item"><span class="ic" data-i="inst"></span><div class="tx"><b>Course</b><span>4 left · ends Apr 2027</span></div><div class="am">600.00</div></div>
+  </div>
+  <div class="card">
+    <h2>Instalments in the next months</h2>
+    <div class="kv">
+      <span class="muted">January 2027</span><b>4,850.00</b><span class="muted">February 2027</span><b>4,850.00</b><span class="muted">March 2027</span><b>3,950.00</b>
+      <span class="muted">April 2027</span><b>3,950.00</b><span class="muted">May 2027</span><b>1,900.00</b><span class="muted">June 2027</span><b>1,900.00</b>
+    </div>
+  </div>
+  <details class="how"><summary>How the card is counted</summary>
+    <p>A purchase counts as spending on the day you buy.</p>
+    <p>Paying the card moves money between your accounts, so it is not spending.</p>
+    <p>Purchases in the last 2 or 3 days of a month can land on next month's statement.</p>
+  </details>
+</section>
+
+<!-- ============ LOOK 3: the month as a timeline ============ -->
+<section class="opt" data-opt="3" hidden>
+  <p class="order">Order: where you are in the month → the amount → the card → instalments ending soon → next months.</p>
+  <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
+  <div class="card rise" style="--i:0">
+    <div class="row"><h2 style="margin:0">December statement</h2><span class="ac-logo"><img class="blogo" src="../icons/logos/bm.png" alt="BM"></span></div>
+    <div class="tl" style="--p:.58">
+      <div><i class="on"></i><b>1 Dec</b><span>Month starts</span></div>
+      <div><i></i><b>31 Dec</b><span>Statement closes</span></div>
+      <div><i></i><b>1 Jan</b><span>You pay</span></div>
+    </div>
+    <div class="muted small" style="text-align:center">Today is 18 Dec. 13 days until the statement closes.</div>
+    <div style="text-align:center;margin-top:var(--sp-4)"><div class="muted small">On this statement so far</div><div class="big"><bdi class="n">7,970.40</bdi> <span class="small muted">EGP</span></div></div>
+    <div class="pchips" style="justify-content:center"><span>Purchases 3,120.40</span><span>Instalments 4,850.00</span></div>
+    <button class="btn-main" style="width:100%;margin-top:var(--sp-4)"><span data-i="check"></span>&nbsp;I paid the card</button>
+  </div>
+  <div class="three rise" style="--i:1">
+    <div class="stat"><span class="muted">Owed</span><b>21,300</b></div>
+    <div class="stat"><span class="muted">Available</span><b>38,700</b></div>
+    <div class="stat"><span class="muted">Limit</span><b>60,000</b></div>
+  </div>
+  <div class="sec-head"><h2>Instalments</h2><span class="muted">4,850 a month</span></div>
+  <div class="card list" style="padding-top:var(--sp-1);padding-bottom:var(--sp-1)">
+    <div class="item"><div class="tx"><b>Fridge</b><span>Ends Feb 2027</span></div><span class="left-tag soon">2 left</span><div class="am">900.00</div></div>
+    <div class="item"><div class="tx"><b>Phone</b><span>Ends Apr 2027</span></div><span class="left-tag">4 left</span><div class="am">1,450.00</div></div>
+    <div class="item"><div class="tx"><b>Course</b><span>Ends Apr 2027</span></div><span class="left-tag">4 left</span><div class="am">600.00</div></div>
+    <div class="item"><div class="tx"><b>Laptop</b><span>Ends Jun 2028</span></div><span class="left-tag">15 left</span><div class="am">1,900.00</div></div>
+  </div>
+  <button class="btn-block" style="width:100%"><span data-i="plus"></span>&nbsp;New instalment purchase</button>
+  <div class="card">
+    <h2>Instalments in the next months</h2>
+    <div class="months">
+      <div><b>4,850</b><i style="height:80px"></i>Jan</div><div><b>4,850</b><i style="height:80px"></i>Feb</div><div><b>3,950</b><i style="height:65px"></i>Mar</div>
+      <div><b>3,950</b><i style="height:65px"></i>Apr</div><div><b>1,900</b><i style="height:31px"></i>May</div><div><b>1,900</b><i style="height:31px"></i>Jun</div>
+    </div>
+  </div>
+  <details class="how"><summary>How the card is counted</summary>
+    <p>A purchase counts as spending on the day you buy.</p>
+    <p>Paying the card moves money between your accounts, so it is not spending.</p>
+    <p>Purchases in the last 2 or 3 days of a month can land on next month's statement.</p>
+  </details>
+</section>
+</main>
+<script src="../icons.js"></script>
+<script>
+  // icons, theme and look switch; this page saves only its light/dark choice
+  document.querySelectorAll('[data-i]').forEach(function (el) {
+    el.innerHTML = '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[el.dataset.i] || '') + '</svg>' + el.innerHTML;
+  });
+  function theme(t) {
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('masarefy_preview_theme', t); } catch (e) {}
+    document.querySelectorAll('[data-theme-pick]').forEach(function (b) { b.classList.toggle('on', b.dataset.themePick === t); });
+  }
+  theme(document.documentElement.dataset.theme);
+  document.querySelectorAll('[data-theme-pick]').forEach(function (b) { b.onclick = function () { theme(b.dataset.themePick); }; });
+  document.querySelectorAll('button[data-opt]').forEach(function (b) {
+    b.onclick = function () {
+      document.querySelectorAll('button[data-opt]').forEach(function (x) { x.classList.toggle('on', x === b); });
+      document.querySelectorAll('section.opt').forEach(function (s) { s.hidden = s.dataset.opt !== b.dataset.opt; });
+      window.scrollTo(0, 0);
+    };
+  });
+</script>
+</body>
+</html>
