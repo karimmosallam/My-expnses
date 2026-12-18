@@ -1,6 +1,6 @@
 /* مصاريفي service worker: opens from the cache (works offline). New files arrive all together when VERSION changes.
    Change VERSION every time you upload new files, so the phone picks up the update. */
-const VERSION = 'masarefy-2026-12-17h';
+const VERSION = 'masarefy-2026-12-17i';
 const FILES = ['./', './index.html', './tokens.css', './styles.css', './icons.js', './core.js', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/maskable-512.png',
   './icons/logos/cib.png', './icons/logos/nbe.png', './icons/logos/bm.png',
@@ -32,5 +32,24 @@ self.addEventListener('fetch', e => {
       return Promise.race([net.catch(() => null), timeout]).then(r => r || caches.match('./index.html'));
     }
     return net.catch(() => caches.match('./index.html'));
+  }));
+});
+
+// notifications from the app's own server. The message holds only a title, a line and where to open.
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
+  const url = typeof d.url === 'string' && /^#[a-z]*$/.test(d.url) ? d.url : '#';
+  e.waitUntil(self.registration.showNotification(String(d.title || 'Masarefy').slice(0, 80), {
+    body: String(d.body || '').slice(0, 200), tag: String(d.tag || 'masarefy').slice(0, 20), icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { url }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || '#';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    const win = list.find(c => { const p = new URL(c.url).pathname; return p.startsWith(new URL(self.registration.scope).pathname) && !p.includes('/preview/'); });
+    if (win) { win.postMessage({ type: 'open', url }); return win.focus(); }
+    return self.clients.openWindow(new URL('./' + (url === '#' ? '' : url), self.registration.scope).href);
   }));
 });

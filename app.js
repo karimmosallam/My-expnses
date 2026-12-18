@@ -68,6 +68,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); }
     catch (e) { toast(L('مقدرتش أحفظ البيانات. اعمل نسخة احتياطية حالًا.', 'Could not save the data. Make a backup now.')); }
+    notifySync();
   }
   const $ = (sel, el) => (el || document).querySelector(sel);
   const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
@@ -869,6 +870,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const ms = Object.keys(S.merchants);
     h += '<details><summary>' + L('ذاكرة المتاجر (', 'Merchant memory (') + ms.length + ')</summary><div class="list">' + ms.map(m => '<div class="item"><div class="tx"><b class="ltr">' + esc(m) + '</b><span>' + esc(catName(cat(S.merchants[m].cat)) + (S.merchants[m].sub ? SEP() + subName(S.merchants[m].sub) : '')) + '</span></div><button class="btn-ghost" data-action="delMerchant" data-id="' + esc(m) + '">' + L('مسح', 'Delete') + '</button></div>').join('') + '</div></details>';
     h += '<details><summary>' + L('الأزرار السريعة المخفية (', 'Hidden quick buttons (') + (st.hiddenQuick || []).length + ')</summary>' + ((st.hiddenQuick || []).length ? '<button class="btn-block" data-action="unhideQuick">' + L('رجّعها كلها', 'Show them all again') + '</button>' : '<div class="muted small">' + L('مفيش.', 'None.') + '</div>') + '</details></details>';
+    h += sec('notify', '<h2>' + L('الإشعارات', 'Notifications') + '</h2>', notifyHTML());
+    if (!ncfg().server) setTimeout(() => nAutoServer(), 0);
     h += sec('backup', '<h2>' + L('النسخة الاحتياطية', 'Backup') + '</h2>', '<p class="muted small">' + L('مسح بيانات سفاري ممكن يمسح التطبيق، فاعمل نسخة كل أسبوع واحفظها في الملفات. آخر نسخة: ', 'Clearing Safari data can erase the app, so back up every week and save it in Files. Last backup: ') + esc(st.lastBackup ? dateLabel(st.lastBackup) : L('مفيش', 'none')) + '</p>' +
       '<div class="btns"><button class="btn-main" data-action="backup">' + L('اعمل نسخة', 'Back up') + '</button><button data-action="restore">' + L('رجّع نسخة', 'Restore') + '</button></div><input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '<button class="btn-block" data-action="importSetup">' + L('📥 فتح ملف بياناتك (الأقساط والثابت)', '📥 Open your data file (instalments and fixed)') + '</button><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
@@ -925,6 +928,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     tx.amount = C.round2(tx.amount);
     if (tx.fee) tx.fee = C.round2(tx.fee);
     S.txs.push(tx);
+    if (tx.type !== 'adjust') S.settings.notify = Object.assign({}, S.settings.notify, { logged: today() });
     return tx;
   }
   function removeTx(id, keepRepays) { S.txs = C.removeTxAndFees(S.txs, id, keepRepays); }
@@ -1659,7 +1663,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       const obj = JSON.parse(await readText(file));
       if (!C.validateBackup(obj)) { toast(L('الملف ده مش نسخة من التطبيق', 'This file is not a backup of the app')); return; }
       if (!(await ask(L('أرجّع النسخة دي؟ البيانات الحالية هتتمسح وتتبدل بيها (' + obj.txs.length + ' حركة).', 'Restore this backup? Current data will be erased and replaced by it (' + obj.txs.length + ' transactions).'), L('رجّعها', 'Restore'), L('لا', 'No')))) return;
-      delete obj.exportedAt; S = C.migrate(obj); save(); applyLang(); applyTheme(); renderTabs(); render(); toast(L('رجعت النسخة', 'Backup restored'));
+      delete obj.exportedAt; const keepN = S.settings.notify; S = C.migrate(obj); S.settings.notify = keepN; save(); notifySync(true); applyLang(); applyTheme(); renderTabs(); render(); toast(L('رجعت النسخة', 'Backup restored'));
     } catch (err) { toast(L('مقدرتش أقرا الملف', 'Could not read the file')); }
   }
   async function onSetupFile(e) {
@@ -1738,7 +1742,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     el.innerHTML = ic('lock') + '<b>' + L('مصاريفي', 'Masarefy') + '</b><input id="pinIn" type="password" inputmode="numeric" autocomplete="off" aria-label="' + L('الرقم السري', 'PIN') + '"><button class="btn-main" id="pinGo">' + L('افتح', 'Unlock') + '</button>' +
       '<div class="muted small" id="pinMsg">' + (face ? L('Face ID بيشتغل لوحده. لو موقفش، اضغط في أي حتة.', 'Face ID starts by itself. If it does not, tap anywhere.') : '') + '</div>';
     el.hidden = false;
-    const unlock = () => { el.hidden = true; el.innerHTML = ''; el.onclick = null; el._tryFace = null; };
+    const unlock = () => { el.hidden = true; el.innerHTML = ''; el.onclick = null; el._tryFace = null; if (pendingRoute) { const r = pendingRoute; pendingRoute = null; openRoute(r); } };
     const go = async () => {
       const h = await hashPin(C.normDigits($('#pinIn').value), S.settings.pinSalt);
       if (h === S.settings.pinHash) unlock();
@@ -1763,6 +1767,142 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     } else setTimeout(() => $('#pinIn') && $('#pinIn').focus(), 100);
   }
 
+  // ---------- notifications ----------
+  // a small server (Cloudflare) sends the push. It only knows dates and counts, never amounts or names.
+  // If the server is down or not set, the app works the same; nothing here blocks the screen.
+  const WEEKDAYS = () => [[6, L('السبت', 'Saturday')], [0, L('الأحد', 'Sunday')], [1, L('الاتنين', 'Monday')], [2, L('التلات', 'Tuesday')], [3, L('الأربع', 'Wednesday')], [4, L('الخميس', 'Thursday')], [5, L('الجمعة', 'Friday')]];
+  function ncfg() { return C.notifySettings(S.settings); }
+  function setN(patch) { S.settings.notify = Object.assign({}, S.settings.notify, patch); }
+  function pushOk() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function standalone() { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; }
+  function cleanServer(v) {
+    v = String(v || '').trim().replace(/\s+/g, '');
+    if (!v) return '';
+    if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+    try { const u = new URL(v); if (u.protocol !== 'https:') return null; return u.origin; } catch (e) { return null; }
+  }
+  function nFetch(path, body, ms) {
+    const n = ncfg(), ctl = window.AbortController ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), ms || 10000) : null;
+    // text/plain keeps it a simple request, the server reads the body as JSON
+    const opt = body ? { method: 'POST', body: JSON.stringify(body), keepalive: true } : {};
+    if (ctl) opt.signal = ctl.signal;
+    return fetch(n.server + path, opt).then(r => r.json().catch(() => ({})).then(j => { j._status = r.status; return j; })).finally(() => clearTimeout(timer));
+  }
+  let syncTimer = null, lastSync = '';
+  function notifySync(now) {
+    const n = ncfg();
+    if (!n.on || !n.server || !n.token) return;
+    clearTimeout(syncTimer);
+    const run = () => {
+      if (navigator.onLine === false) return;
+      const body = Object.assign({ token: n.token }, C.notifyPayload(S, today(), LANG));
+      const key = JSON.stringify(body);
+      if (key === lastSync) return;
+      nFetch('/sync', body).then(j => { if (j._status === 200) lastSync = key; else if (j._status === 401) { setN({ on: false }); save(); if (view === 'settings' && !sheetOpen()) render(); } }).catch(() => {});
+    };
+    // right away when asked (the app may be closing), otherwise a short wait so many saves send once
+    if (now) run(); else syncTimer = setTimeout(run, 2500);
+  }
+  function b64ToBytes(s) {
+    s = s.replace(/-/g, '+').replace(/_/g, '/'); s += '='.repeat((4 - s.length % 4) % 4);
+    const raw = atob(s), out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  function sameKey(sub, key) {
+    try { const a = new Uint8Array(sub.options.applicationServerKey); return a.length === key.length && a.every((x, i) => x === key[i]); } catch (e) { return false; }
+  }
+  function notifyHTML() {
+    const n = ncfg();
+    const rows = [['card', L('تذكير سداد الكارت (اليوم اللي قبل ميعاد السداد)', 'Card payment reminder (the day before it is due)')],
+      ['fixed', L('المصاريف الثابتة في يومها', 'Fixed payments on their day')],
+      ['eod', L('آخر اليوم لو مسجلتش حاجة', 'End of day, if nothing was logged')],
+      ['week', L('ملخص الأسبوع', 'Weekly summary')]];
+    let h = '<p class="muted small">' + L('الإشعارات بتيجي من سيرفر صغير مجاني بتاعك. السيرفر بيعرف تواريخ وعدد بس، مش مبالغ ولا أسماء ولا أرقام حسابات.', 'Notifications come from your own small free server. It only knows dates and counts, never amounts, names or account numbers.') + '</p>';
+    if (!pushOk() || !standalone()) h += '<p class="small"><b>' + L('على الآيفون: ', 'On iPhone: ') + '</b>' + L('افتح التطبيق من أيقونته على الشاشة الرئيسية (مشاركة ثم إضافة إلى الشاشة الرئيسية)، ومحتاج iOS 16.4 أو أحدث.', 'open the app from its Home Screen icon (Share, then Add to Home Screen). It needs iOS 16.4 or later.') + '</p>';
+    const box = '<label class="f">' + L('عنوان السيرفر', 'Server address') + '</label><input id="nServer" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://masarefy-push.….workers.dev" value="' + esc(n.server) + '">' +
+      '<div class="btns"><button data-action="nPaste">' + L('الصق', 'Paste') + '</button><button data-action="nSaveServer">' + L('احفظ واتأكد', 'Save and check') + '</button></div>';
+    h += n.server ? '<details><summary>' + L('عنوان السيرفر', 'Server address') + '</summary>' + box + '</details>' : box;
+    h += '<div class="row"><span>' + L('الحالة', 'Status') + '</span><b>' + (n.on ? L('شغالة', 'On') : L('مقفولة', 'Off')) + '</b></div>';
+    h += n.on ? '<div class="btns"><button class="btn-main" data-action="nTest">' + L('ابعت تجربة', 'Send a test') + '</button><button class="btn-red" data-action="nOff">' + L('اقفل الإشعارات', 'Turn off') + '</button></div>'
+      : '<button class="btn-main btn-block" data-action="nOn">' + ic('bell', 'sm') + ' ' + L('شغّل الإشعارات', 'Turn on notifications') + '</button>';
+    h += '<hr>' + rows.map(r => {
+      const k = r[0], v = n[k];
+      return '<label class="check"><input type="checkbox" id="nOn_' + k + '"' + (v.on ? ' checked' : '') + '><span>' + r[1] + '</span></label>' +
+        '<div class="grid2">' + (k === 'week' ? '<div><select id="nDay_week">' + WEEKDAYS().map(d => '<option value="' + d[0] + '"' + (Number(v.day) === d[0] ? ' selected' : '') + '>' + d[1] + '</option>').join('') + '</select></div>' : '') +
+        '<div><input type="time" step="900" id="nTime_' + k + '" value="' + esc(v.time) + '" aria-label="' + esc(r[1]) + '"></div></div>';
+    }).join('') +
+      '<p class="muted small">' + L('المواعيد بتوقيت القاهرة، وممكن الإشعار يتأخر لحد ربع ساعة.', 'Times are Cairo time. A notification can arrive up to 15 minutes late.') + '</p>' +
+      '<div class="btns"><button class="btn-main" data-action="nSaveTimes">' + L('حفظ المواعيد', 'Save times') + '</button><button data-action="openWeek">' + L('شوف أسبوعك', 'See your week') + '</button></div>';
+    return h;
+  }
+  function readServerBox() {
+    const box = $('#nServer'); if (!box) return ncfg().server;
+    const v = cleanServer(box.value);
+    if (v === null) { toast(L('العنوان لازم يبدأ بـ https', 'The address must start with https')); return null; }
+    if (v !== ncfg().server) { setN({ server: v }); save(); }
+    return v;
+  }
+  // the server's address is published next to the app (server.json) when the server is deployed
+  let autoTried = false;
+  async function nAutoServer(force) {
+    if (ncfg().server || (autoTried && !force)) return ncfg().server;
+    autoTried = true;
+    try {
+      const r = await fetch('server.json', { cache: 'no-store' }); if (!r.ok) return '';
+      const j = await r.json(), v = cleanServer(j && j.url);
+      if (v && /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/.test(v) && !ncfg().server) { setN({ server: v }); save(); if (view === 'settings' && !sheetOpen()) render(); }
+    } catch (e) { /* offline or not deployed yet */ }
+    return ncfg().server;
+  }
+  async function nOn() {
+    if (!pushOk()) { toast(L('افتح التطبيق من أيقونته على الشاشة الرئيسية الأول (iOS 16.4 أو أحدث)', 'Open the app from its Home Screen icon first (iOS 16.4 or later)'), null, null, 6000); return; }
+    let server = readServerBox(); if (server === null) return;
+    // ask for permission first, while the tap still counts (iPhone needs that)
+    let perm = Notification.permission;
+    if (perm !== 'granted') { try { perm = await Notification.requestPermission(); } catch (e) { perm = 'denied'; } }
+    if (perm !== 'granted') { toast(L('الإشعارات مقفولة. افتحها من إعدادات الآيفون، الإشعارات، مصاريفي.', 'Notifications are blocked. Allow them in iPhone Settings, Notifications, Masarefy.'), null, null, 7000); return; }
+    if (!server) server = await nAutoServer(true);
+    if (!server) { toast(L('السيرفر لسه مش جاهز. جرب كمان شوية.', 'The server is not ready yet. Try again a bit later.'), null, null, 6000); return; }
+    try {
+      const v = await nFetch('/vapid');
+      if (!v.publicKey) throw new Error('no key');
+      const key = b64ToBytes(v.publicKey), reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && !sameKey(sub, key)) { await sub.unsubscribe().catch(() => {}); sub = null; }
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+      const r = await nFetch('/register', { subscription: sub.toJSON(), token: ncfg().token });
+      if (r._status === 403) { toast(L('السيرفر ده مربوط بموبايل تاني. لو ده موبايلك ومسحت التطبيق، اطلب سيرفر جديد.', 'This server is linked to another phone. If this is your phone and the app was removed, ask for a fresh server.'), null, null, 8000); return; }
+      if (!r.token) throw new Error('no token');
+      setN({ on: true, token: r.token }); save(); notifySync(true); render();
+      done(L('الإشعارات اشتغلت', 'Notifications are on'), L('ابعت تجربة', 'Send a test'), () => actions.nTest());
+    } catch (e) { toast(L('مقدرتش أوصل للسيرفر. اتأكد من العنوان والنت.', 'Could not reach the server. Check the address and the connection.'), null, null, 6000); }
+  }
+  async function currentSub() { try { const reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch (e) { return null; } }
+  function openWeek() {
+    const w = C.weekSummary(S, today()), up = w.diff > 0.005, same = Math.abs(w.diff) < 0.005;
+    openSheet('<h2>' + L('أسبوعك', 'Your week') + '</h2><p class="muted small">' + esc(dateLabel(w.from)) + ' – ' + esc(dateLabel(w.to)) + '</p>' +
+      '<div class="row"><span>' + L('صرفت', 'Spent') + '</span><b>' + money(w.total) + '</b></div>' +
+      '<div class="row"><span>' + L('الأسبوع اللي قبله', 'The week before') + '</span><b>' + money(w.prev) + '</b></div>' +
+      '<div class="row"><span>' + L('الفرق', 'Difference') + '</span><b class="' + (same ? '' : up ? 'out' : 'in') + '">' + (same ? L('نفس الصرف', 'Same') : money(Math.abs(w.diff), '', up ? '+' : '−')) + '</b></div>' +
+      '<div class="row"><span>' + L('عدد المصاريف', 'Expenses logged') + '</span><b>' + w.count + '</b></div>' +
+      (w.top.length ? '<label class="f">' + L('أكتر بنود صرفت عليها', 'Top categories') + '</label><div class="list">' + w.top.map(t => '<div class="item">' + catIc(t.cat) + '<div class="tx"><b>' + esc(catName(t.cat)) + '</b></div>' + money(t.amount) + '</div>').join('') + '</div>' : '<p class="muted small">' + L('مفيش مصاريف الأسبوع ده.', 'No spending this week.') + '</p>') +
+      '<p class="muted small">' + L('الأقساط مش محسوبة هنا، لأنها بتتسجل كلها في آخر الشهر.', 'Instalments are not counted here, since they all post at the end of the month.') + '</p>' +
+      '<button class="btn-block" data-action="closeSheet">' + L('تمام', 'Done') + '</button>');
+  }
+  // a tap on a notification opens the app at #pay, #add or #week
+  let pendingRoute = null;
+  function openRoute(hash) {
+    const h = String(hash || '').replace(/^.*#/, '#');
+    if (!$('#lock').hidden) { pendingRoute = h; return; } // opens after the lock
+    if (h === '#pay') { closeSheet(); goView('pay'); }
+    else if (h === '#add') actions.openAdd();
+    else if (h === '#week') openWeek();
+    else return;
+    if (location.hash) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  }
+
   // ---------- events ----------
   function goView(v) { view = v; pendingQuick = null; render(); window.scrollTo(0, 0); }
   const actions = {
@@ -1778,6 +1918,37 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     closeSheet: () => closeSheet(),
     heroReport: () => { month = C.ymOf(today()); goView('report'); },
     openPay: () => goView('pay'),
+    openWeek: () => openWeek(),
+    nOn: () => nOn(),
+    nPaste: async () => {
+      try { const t = await navigator.clipboard.readText(); if (t && $('#nServer')) { $('#nServer').value = t.trim(); actions.nSaveServer(); return; } } catch (e) { /* not allowed */ }
+      toast(L('دوس جوه الخانة واختار لصق', 'Tap inside the box and choose Paste')); $('#nServer') && $('#nServer').focus();
+    },
+    nSaveServer: async () => {
+      const v = readServerBox(); if (!v) { if (v === '') toast(L('الخانة فاضية', 'The box is empty')); return; }
+      try { const j = await nFetch('/vapid', null, 8000); if (!j.publicKey) throw new Error(); done(L('السيرفر شغال', 'The server is working')); }
+      catch (e) { toast(L('مقدرتش أوصل للسيرفر. اتأكد من العنوان والنت.', 'Could not reach the server. Check the address and the connection.'), null, null, 6000); }
+    },
+    nSaveTimes: () => {
+      const n = ncfg(), patch = {};
+      for (const k of ['card', 'fixed', 'eod', 'week']) {
+        const t = ($('#nTime_' + k) || {}).value || n[k].time;
+        patch[k] = Object.assign({}, n[k], { on: !!($('#nOn_' + k) || {}).checked, time: /^\d{2}:\d{2}$/.test(t) ? t : n[k].time });
+        if (k === 'week' && $('#nDay_week')) patch.week.day = Number($('#nDay_week').value);
+      }
+      setN(patch); save(); notifySync(true); done(L('اتحفظ', 'Saved'));
+    },
+    nTest: async () => {
+      const sub = await currentSub();
+      try { const j = await nFetch('/test', { token: ncfg().token, endpoint: sub ? sub.endpoint : null, lang: LANG }); if (j.sent > 0) done(L('اتبعت. استنى الإشعار', 'Sent. Wait for the notification')); else throw new Error(); }
+      catch (e) { toast(L('مقدرتش أبعت التجربة. جرب تقفل الإشعارات وتشغلها تاني.', 'Could not send the test. Try turning notifications off and on again.'), null, null, 6000); }
+    },
+    nOff: async () => {
+      const sub = await currentSub();
+      nFetch('/unregister', { token: ncfg().token, endpoint: sub ? sub.endpoint : null }).catch(() => {});
+      if (sub) sub.unsubscribe().catch(() => {});
+      setN({ on: false }); save(); render(); toast(L('الإشعارات اتقفلت', 'Notifications are off'));
+    },
     openAdd: () => { openAdd(); const q = $('#quick'); if (q && !$('.qb-row')) { try { q.focus({ preventScroll: true }); } catch (e) { q.focus(); } } },
     openPaste, clipPaste: () => clipPaste(), parseSMS: () => parseSMSFlow(), applyStatement,
     manual: () => openEntry(newDraft()),
@@ -1896,7 +2067,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     resetAll: async () => {
       if (!(await ask(L('أمسح كل البيانات؟ مفيش رجوع غير من نسخة احتياطية.', 'Erase all data? There is no way back except a backup.'), L('امسح كله', 'Erase all'), L('لا', 'No')))) return;
       if (!(await ask(L('متأكد؟ كل الحركات والإعدادات هتتمسح.', 'Are you sure? All transactions and settings will be erased.'), L('أيوه، امسح', 'Yes, erase'), L('لا', 'No')))) return;
-      S = C.defaultState(); save(); applyLang(); applyTheme(); renderTabs(); view = 'home'; render();
+      const keepN = S.settings.notify; S = C.defaultState(); S.settings.notify = keepN; save(); notifySync(true); applyLang(); applyTheme(); renderTabs(); view = 'home'; render();
     }
   };
   function openWithdrawSheet() {
@@ -1999,15 +2170,20 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     }).catch(() => {});
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'open') openRoute(e.data.url); });
+  window.addEventListener('hashchange', () => openRoute(location.hash));
+  if (location.hash && !(!S.settings.setupDone && !S.txs.length)) openRoute(location.hash);
+  notifySync(true);
   // refresh "today" when coming back to the app
   let hiddenAt = 0;
-  window.addEventListener('pagehide', () => { if ($('#lock').hidden) markSeen(); });
+  window.addEventListener('pagehide', () => { if ($('#lock').hidden) markSeen(); notifySync(true); });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { hiddenAt = Date.now(); if ($('#lock').hidden) markSeen(); return; }
+    if (document.hidden) { hiddenAt = Date.now(); if ($('#lock').hidden) markSeen(); notifySync(true); return; }
     if (S.settings.pinHash && hiddenAt && C.lockDue(hiddenAt, Date.now(), S.settings.lockAfter) && $('#lock').hidden) showLock();
     else if (!$('#lock').hidden && $('#lock')._tryFace) $('#lock')._tryFace(true); // back to the app with the lock still up: try Face ID again
     if (C.rollDueDate(acc('card'), today())) save();
     if (!sheetOpen()) render();
+    notifySync(true);
   });
   window.__app = { get state() { return S; }, actions, render, C };
 })();

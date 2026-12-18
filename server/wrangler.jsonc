@@ -1,0 +1,13 @@
+// Masarefy notification server (Cloudflare Workers, free plan).
+// Nothing secret lives here: the server makes its own push keys the first time it runs and keeps them in its storage.
+{
+  "name": "masarefy-push",
+  "main": "src/index.js",
+  "compatibility_date": "2025-06-01",
+  "workers_dev": true,
+  "vars": { "APP_ORIGIN": "https://karimmosallam.github.io", "STORE_NAME": "main-1" },
+  "durable_objects": { "bindings": [{ "name": "STORE", "class_name": "Store" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Store"] }],
+  "triggers": { "crons": ["*/15 * * * *"] },
+  "observability": { "enabled": true }
+}

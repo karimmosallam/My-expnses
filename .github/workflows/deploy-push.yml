@@ -1,0 +1,62 @@
+# Deploys the notifications server (folder server/) to Cloudflare Workers.
+# It uses two repository secrets that the owner added: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+# No key is kept here: the server makes its own push keys on first use and keeps them in its own storage.
+name: Deploy notifications server
+on:
+  push:
+    branches: [main]
+    paths: ['server/**', '.github/workflows/deploy-push.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-push
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the server code
+        working-directory: server
+        run: node test/server-test.mjs src
+      - name: Check the token and the workers.dev address
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$CF_TOKEN" ] || [ -z "$CF_ACCOUNT" ]; then echo "::error title=secrets::CLOUDFLARE_API_TOKEN or CLOUDFLARE_ACCOUNT_ID is missing"; exit 1; fi
+          api() { curl -sS -H "Authorization: Bearer $CF_TOKEN" -H "Content-Type: application/json" "$@"; }
+          v=$(api https://api.cloudflare.com/client/v4/user/tokens/verify | jq -r '.result.status // "bad"')
+          if [ "$v" != "active" ]; then echo "::warning title=token::Token check said: $v (fine for account tokens)"; fi
+          r=$(api "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/subdomain")
+          c1=$(echo "$r" | jq -r '.errors[0].code // ""'); sub=$(echo "$r" | jq -r 'if .success then (.result.subdomain // "") else "" end')
+          if [ -z "$sub" ]; then
+            name="masarefy-$(openssl rand -hex 3)"
+            r=$(api -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT/workers/subdomain" --data "{\"subdomain\":\"$name\"}")
+            if [ "$(echo "$r" | jq -r '.success')" != "true" ]; then echo "::error title=subdomain::Could not read or create a workers.dev subdomain. Cloudflare error codes $c1 and $(echo "$r" | jq -r '.errors[0].code // ""'). The token needs Account > Workers Scripts > Edit."; exit 1; fi
+            sub="$name"
+          fi
+          echo "SUBDOMAIN=$sub" >> "$GITHUB_ENV"
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: server
+          wranglerVersion: '4'
+          command: deploy
+      - name: Check the server answers
+        run: |
+          url="https://masarefy-push.$SUBDOMAIN.workers.dev"
+          echo "::notice title=server-url::$url"
+          for i in $(seq 1 30); do
+            if curl -sSf "$url/" 2>/dev/null | grep -q "running"; then echo "::notice title=server-check::$url answers"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning title=server-check::Deployed, but $url did not answer within 5 minutes. A new workers.dev address can take a few more minutes."

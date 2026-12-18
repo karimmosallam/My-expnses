@@ -1213,9 +1213,48 @@
     return s;
   }
 
-  const APP_VERSION = '2026-12-17h';
+  // ----- notifications -----
+  // what the notification server may know. Only dates and counts: no amounts, names, merchants or account digits.
+  const NOTIFY_DEFAULTS = { server: '', token: null, on: false, logged: null,
+    card: { on: true, time: '10:00' }, fixed: { on: true, time: '10:00' }, eod: { on: true, time: '21:30' }, week: { on: true, day: 5, time: '11:00' } };
+  function notifySettings(st) {
+    const n = (st && st.notify) || {}, out = Object.assign({}, NOTIFY_DEFAULTS, n);
+    for (const k of ['card', 'fixed', 'eod', 'week']) out[k] = Object.assign({}, NOTIFY_DEFAULTS[k], n[k] || {});
+    return out;
+  }
+  function notifyPayload(state, today, lang) {
+    const n = notifySettings(state.settings), prefs = {};
+    for (const k of ['card', 'fixed', 'eod', 'week']) prefs[k] = k === 'week' ? { on: !!n[k].on, day: Number(n[k].day), time: n[k].time } : { on: !!n[k].on, time: n[k].time };
+    let cardDue = null, cardDueDay = null;
+    const cyc = cardCycle(state, today);
+    if (cyc && !cyc.needSetup) {
+      cardDueDay = parseInt(cyc.account.dueDay, 10);
+      // a statement already paid: remind for the one after it
+      cardDue = cyc.closed && cyc.paid ? dayIn(addMonths(ymOf(cyc.dueDate), 1), cardDueDay) : cyc.dueDate;
+    }
+    const fixedDates = {}, ym = ymOf(today);
+    for (const m of [ym, addMonths(ym, 1)]) for (const f of fixedStatus(state, m, today)) {
+      if (!f.done && f.dueDate && f.dueDate >= today) fixedDates[f.dueDate] = (fixedDates[f.dueDate] || 0) + 1;
+    }
+    return { prefs, lang: lang === 'ar' ? 'ar' : 'en', cardDue, cardDueDay, fixedDates, loggedDate: n.logged || null };
+  }
+  // the last 7 days (today included) against the 7 before; instalments left out, they all post on one day
+  function weekSummary(state, today) {
+    const from = addDays(today, -6), prevFrom = addDays(today, -13);
+    let total = 0, prev = 0, count = 0; const byCat = {};
+    for (const tx of state.txs) {
+      if (tx.type !== 'expense' && tx.type !== 'refund') continue;
+      const d = tx.date.slice(0, 10), amt = tx.type === 'expense' ? round2(tx.amount + (tx.fee || 0)) : -round2(tx.amount);
+      if (d >= from && d <= today) { total += amt; if (tx.type === 'expense') count++; const c = tx.cat || 'misc'; byCat[c] = (byCat[c] || 0) + amt; }
+      else if (d >= prevFrom && d < from) prev += amt;
+    }
+    const top = Object.keys(byCat).map(id => ({ id, cat: catById(state, id), amount: round2(byCat[id]) })).filter(x => x.amount > 0.005).sort((a, b) => b.amount - a.amount).slice(0, 3);
+    return { from, to: today, total: round2(total), prev: round2(prev), diff: round2(total - prev), count, top };
+  }
 
-  return { APP_VERSION, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
+  const APP_VERSION = '2026-12-17i';
+
+  return { APP_VERSION, NOTIFY_DEFAULTS, notifySettings, notifyPayload, weekSummary, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
     cardCycle, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, isSpendAcc, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
     catById, account, matchAccount, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, repaidOf, lendLeft, lendKindOf, openLends, lendTotals, repayCheck, typeName, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
