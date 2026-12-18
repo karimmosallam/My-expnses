@@ -331,6 +331,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const lb = S.settings.lastBackup;
     const ref = lb || S.createdAt;
     const days = (Date.now() - new Date(ref).getTime()) / 86400000;
+    const cb = cloudBanner(); if (cb) out.push(cb);
     if (S.txs.length && days >= 7) out.push({ cls: '', text: lb ? L('آخر نسخة احتياطية ', 'Last backup ') + daysAgo(Math.floor(days)) + '.' : L('لسه معملتش نسخة احتياطية.', 'No backup yet.'), btn: L('اعمل نسخة', 'Back up'), action: 'backup' });
     return out;
   }
@@ -875,7 +876,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     h += sec('backup', '<h2>' + L('النسخة الاحتياطية', 'Backup') + '</h2>', '<p class="muted small">' + L('مسح بيانات سفاري ممكن يمسح التطبيق، فاعمل نسخة كل أسبوع واحفظها في الملفات. آخر نسخة: ', 'Clearing Safari data can erase the app, so back up every week and save it in Files. Last backup: ') + esc(st.lastBackup ? dateLabel(st.lastBackup) : L('مفيش', 'none')) + '</p>' +
       '<div class="btns"><button class="btn-main" data-action="backup">' + L('اعمل نسخة', 'Back up') + '</button><button data-action="restore">' + L('رجّع نسخة', 'Restore') + '</button></div><input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '<button class="btn-block" data-action="importSetup">' + L('📥 فتح ملف بياناتك (الأقساط والثابت)', '📥 Open your data file (instalments and fixed)') + '</button><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
-      '<button class="btn-block" data-action="exportCSV">' + L('⬇️ تصدير الشهر الحالي لإكسل', '⬇️ Export this month to a spreadsheet') + '</button>');
+      '<button class="btn-block" data-action="exportCSV">' + L('⬇️ تصدير الشهر الحالي لإكسل', '⬇️ Export this month to a spreadsheet') + '</button>' + cloudHTML());
     const fidOk = !!(window.PublicKeyCredential && navigator.credentials);
     h += sec('lock', '<h2>' + L('القفل', 'Lock') + '</h2>', '<p class="muted small">' + (st.pinHash ? L('القفل شغال.', 'The lock is on.') : L('القفل مش شغال.', 'The lock is off.')) + L(' القفل بيمنع حد يفتح التطبيق من موبايلك، بس البيانات نفسها مش متشفرة.', ' It stops others opening the app on your phone, but the data itself is not encrypted.') + '</p><div class="btns"><button data-action="setPin">' + (st.pinHash ? L('غيّر الرقم السري', 'Change PIN') : L('شغّل القفل', 'Turn on the lock')) + '</button>' + (st.pinHash ? '<button class="btn-red" data-action="removePin">' + L('شيل القفل', 'Remove the lock') + '</button>' : '') + '</div>' +
       (st.pinHash ? '<label class="f">' + L('اقفل التطبيق لو سبته أكتر من', 'Lock the app when away for more than') + '</label><div class="seg">' +
@@ -1488,6 +1489,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const card = cardAcc();
     let h = '<h2>' + L('الأرصدة الافتتاحية', 'Opening balances') + '</h2>' +
       '<div class="banner"><div>' + L('لو معاك ملف بياناتك، افتحه وهو يملا الحسابات والأقساط والمصاريف الثابتة.', 'If you have your data file, open it and it fills in the accounts, instalments and fixed expenses.') + '</div><button data-action="importSetup">' + L('📥 افتح الملف', '📥 Open the file') + '</button></div><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
+      '<div class="banner"><div>' + L('عندك نسخة متشفرة على السيرفر؟', 'Have an encrypted backup on the server?') + '</div><button data-action="cloudRestore">' + L('رجّعها', 'Restore it') + '</button></div>' +
       '<p class="muted small">' + L('اكتب رصيد كل حساب النهارده. التطبيق بيبدأ من هنا، ومفيش استيراد لحركات قديمة.', 'Enter each account\'s balance today. The app starts from here, with no import of old transactions.') + '</p>' +
       '<label class="f">' + L('أول اسمك بالعربي والإنجليزي وبينهم فاصلة (أي تحويل لاسم بيبدأ بيه يتقترح إنه بين حساباتك)', 'Your first name in Arabic and English separated by a comma (a transfer to a name starting with it is suggested as between your accounts)') + '</label><input id="sName" placeholder="' + L('مثال: أحمد, AHMED', 'e.g. Ahmed, أحمد') + '" value="' + esc(S.settings.namePrefix || '') + '">';
     for (const a of S.accounts) {
@@ -1781,11 +1783,13 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
     try { const u = new URL(v); if (u.protocol !== 'https:') return null; return u.origin; } catch (e) { return null; }
   }
-  function nFetch(path, body, ms) {
+  function nFetch(path, body, ms, noKeep) {
     const n = ncfg(), ctl = window.AbortController ? new AbortController() : null;
     const timer = ctl ? setTimeout(() => ctl.abort(), ms || 10000) : null;
     // text/plain keeps it a simple request, the server reads the body as JSON
-    const opt = body ? { method: 'POST', body: JSON.stringify(body), keepalive: true } : {};
+    const txt = body ? JSON.stringify(body) : '';
+    // keepalive lets a small sync finish when the app closes; browsers refuse it for big bodies like a backup
+    const opt = body ? { method: 'POST', body: txt, keepalive: !noKeep && txt.length < 60000 } : {};
     if (ctl) opt.signal = ctl.signal;
     return fetch(n.server + path, opt).then(r => r.json().catch(() => ({})).then(j => { j._status = r.status; return j; })).finally(() => clearTimeout(timer));
   }
@@ -1903,6 +1907,244 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (location.hash) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   }
 
+  // ---------- cloud backup ----------
+  // The data is sealed on the phone with a key made from the backup password. The server only keeps sealed bytes.
+  // The password is never sent and never saved; only the keys made from it stay on this phone (outside the data, so file backups don't carry them).
+  const CLOUD_KEY = 'masarefy_cloud', CLOUD_DEL = 'masarefy_cloud_del', KDF_ROUNDS = 600000, KDF_SALT = 'masarefy-cloud-backup-v1';
+  const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
+  const lsSet = (k, v) => { try { if (v && !(Array.isArray(v) && !v.length)) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch (e) {} };
+  function cloudGet() { const c = lsGet(CLOUD_KEY, null); return c && c.id ? c : null; }
+  function cloudSet(v) { lsSet(CLOUD_KEY, v); }
+  function cloudPatch(id, patch) { const c = cloudGet(); if (c && c.id === id) cloudSet(Object.assign(c, patch)); }
+  const utf8 = s => new TextEncoder().encode(s);
+  const toB64 = u => { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+  const fromB64 = s => { const r = atob(s), u = new Uint8Array(r.length); for (let i = 0; i < r.length; i++) u[i] = r.charCodeAt(i); return u; };
+  const b64url = u => toB64(u).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const hex = u => Array.from(u, x => x.toString(16).padStart(2, '0')).join('');
+  async function cloudKeys(password) {
+    const base = await crypto.subtle.importKey('raw', utf8(password.normalize('NFC')), 'PBKDF2', false, ['deriveBits']);
+    // one slow step (the same cost for the phone and for anyone guessing), then three fast, separate keys from it
+    const seed = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: utf8(KDF_SALT), iterations: KDF_ROUNDS }, base, 256);
+    const hk = await crypto.subtle.importKey('raw', seed, 'HKDF', false, ['deriveBits']);
+    const part = async info => new Uint8Array(await crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(32), info: utf8(info) }, hk, 256));
+    return { id: hex(await part('masarefy id')), auth: b64url(await part('masarefy auth')), key: toB64(await part('masarefy enc')) };
+  }
+  async function streamBytes(bytes, Stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new Stream('gzip'))).arrayBuffer()); }
+  async function seal(text, keyB64) {
+    let data = utf8(text), flags = 0;
+    if (window.CompressionStream) { try { data = await streamBytes(data, CompressionStream); flags = 1; } catch (e) { data = utf8(text); } }
+    const iv = crypto.getRandomValues(new Uint8Array(12)), head = new Uint8Array([1, flags]);
+    const key = await crypto.subtle.importKey('raw', fromB64(keyB64), 'AES-GCM', false, ['encrypt']);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: head }, key, data));
+    const out = new Uint8Array(14 + ct.length); out.set(head); out.set(iv, 2); out.set(ct, 14);
+    return toB64(out);
+  }
+  async function unseal(b64, keyB64) {
+    const all = fromB64(b64);
+    if (all[0] !== 1) throw new Error('format');
+    const key = await crypto.subtle.importKey('raw', fromB64(keyB64), 'AES-GCM', false, ['decrypt']);
+    let data = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(2, 14), additionalData: all.slice(0, 2) }, key, all.slice(14)));
+    if (all[1] & 1) {
+      if (!window.DecompressionStream) throw new Error('old');
+      data = await streamBytes(data, DecompressionStream);
+    }
+    return new TextDecoder().decode(data);
+  }
+  const bFetch = (p, body) => nFetch(p, body, 60000, true);
+  // The server keeps backups only for the phone that owns it (the same owner key the notifications use).
+  async function ownerToken() {
+    const n = ncfg(); if (!n.server) return null;
+    const r = await nFetch('/claim', { token: n.token }, 15000);
+    if (r._status === 200 && r.token) { if (r.token !== n.token) { setN({ token: r.token }); save(); } return r.token; }
+    if (r._status === 403) throw new Error('owned');
+    return null;
+  }
+  // old backups to remove: kept until the server says they are gone, so a slot is never left stuck
+  async function cloudDeletePending() {
+    const list = lsGet(CLOUD_DEL, []); if (!list.length || !ncfg().server) return;
+    let token; try { token = await ownerToken(); } catch (e) { return; }
+    if (!token) return;
+    for (const v of list.slice()) {
+      try {
+        const r = await bFetch('/backup/delete', { token, id: v.id, auth: v.auth });
+        if (r._status === 200 || r._status === 404 || r._status === 403) lsSet(CLOUD_DEL, lsGet(CLOUD_DEL, []).filter(x => x.id !== v.id));
+      } catch (e) { return; }
+    }
+  }
+  function cloudForget(c) { if (!c) return; const list = lsGet(CLOUD_DEL, []).filter(x => x.id !== c.id); list.push({ id: c.id, auth: c.auth }); lsSet(CLOUD_DEL, list.slice(-5)); }
+  const cloudErr = e => ({
+    owned: L('السيرفر ده مربوط بموبايل تاني', 'This server is linked to another phone'),
+    full: L('مفيش مكان على السيرفر لنسخة جديدة. استنى يوم وجرب تاني.', 'No room on the server for a new backup. Try again tomorrow.'),
+    server: L('السيرفر لسه مش جاهز. جرب كمان شوية.', 'The server is not ready yet. Try again a bit later.'),
+  }[e] || L('مقدرتش أعمل النسخة دلوقتي. هحاول تاني لما تفتح التطبيق.', 'Could not back up now. I will try again when you open the app.'));
+  let cloudBusy = false, cloudTimer = null;
+  // opts.silent: the daily run, which shows nothing and never asks; opts.base: replace this server copy
+  async function cloudBackup(opts) {
+    opts = opts || {};
+    const c = cloudGet(); if (!c) return 'off';
+    if (cloudBusy) { if (!opts.silent) toast(L('النسخة شغالة دلوقتي، استنى ثواني.', 'A backup is running, wait a few seconds.')); return 'busy'; }
+    cloudBusy = true;
+    let res = 'fail';
+    try {
+      if (!(await nAutoServer(!opts.silent))) throw new Error('server');
+      // a sudden big drop in entries is held back, so a broken phone can't push out the good copies
+      const n = S.txs.length;
+      if (!opts.drop && c.count >= 10 && n < c.count / 2) {
+        if (opts.silent) { cloudPatch(c.id, { warn: 'drop' }); res = 'drop'; return res; }
+        if (!(await ask(L('الحركات قلت من ' + c.count + ' لـ ' + n + '. أعمل نسخة بالبيانات دي برضه؟ النسخ القديمة بتفضل ٧ أيام.', 'Entries went down from ' + c.count + ' to ' + n + '. Back up this data anyway? Older copies stay for 7 days.'), L('اعمل نسخة', 'Back up'), L('لا', 'No')))) { res = 'no'; return res; }
+      }
+      const token = await ownerToken(); if (!token) throw new Error('token');
+      const data = await seal(JSON.stringify(Object.assign({}, S, { exportedAt: nowKey() })), c.key);
+      const base = 'base' in opts ? opts.base : (c.v == null ? null : c.v);
+      const r = await bFetch('/backup/put', { token, id: c.id, auth: c.auth, data, date: today(), base });
+      if (r._status === 409 && r.error === 'changed') {
+        // another phone backed up to the same place since this one did
+        cloudPatch(c.id, { warn: 'other' });
+        if (opts.silent) { res = 'other'; return res; }
+        cloudBusy = false;
+        if (await ask(L('في موبايل تاني عمل نسخة هنا يوم ' + dateLabel(r.date) + '. أبدلها بالبيانات اللي على الموبايل ده؟', 'Another phone backed up here on ' + dateLabel(r.date) + '. Replace it with the data on this phone?'), L('أيوه، ابدلها', 'Yes, replace it'), L('لا', 'No'))) return cloudBackup({ base: r.v, drop: true });
+        res = 'no'; return res;
+      }
+      if (r._status === 409) throw new Error('full');
+      if (r._status === 403 && r.error !== 'not allowed') throw new Error('owned');
+      if (r._status !== 200) throw new Error('put');
+      const now = nowKey();
+      cloudPatch(c.id, { last: today(), lastAt: now, v: r.v, count: n, warn: null });
+      S.settings.lastBackup = now; save();
+      res = 'ok';
+      if (!opts.silent) { done(L('اتعملت نسخة على السيرفر', 'Backed up to the server')); if (view === 'settings' && !sheetOpen()) render(); }
+      return res;
+    } catch (e) {
+      if (!opts.silent) toast(cloudErr(e.message), null, null, 6000);
+      res = e.message;
+      return res;
+    } finally { cloudBusy = false; if (opts.silent && res !== 'ok' && res !== 'off' && view === 'home' && !sheetOpen()) render(); }
+  }
+  // once a day, quietly, when the app is opened; nothing waits on it and a failure only means it tries next time
+  function cloudDaily() {
+    if (navigator.onLine === false) return;
+    clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(() => {
+      const c = cloudGet();
+      if (c && c.last !== today() && c.warn !== 'other' && c.warn !== 'drop') cloudBackup({ silent: true }).then(cloudDeletePending);
+      else cloudDeletePending();
+    }, 1500);
+  }
+  function cloudBanner() {
+    const c = cloudGet(); if (!c) return null;
+    if (c.warn === 'other') return { cls: 'red', text: L('في موبايل تاني بيعمل نسخة في نفس المكان، فوقفت النسخة اليومية من هنا.', 'Another phone backs up to the same place, so the daily backup from here is paused.'), btn: L('شوف', 'Review'), action: 'cloudNow' };
+    if (c.warn === 'drop') return { cls: 'red', text: L('الحركات قلت فجأة، فوقفت النسخة اليومية علشان متمسحش النسخ الكويسة.', 'Your entries dropped suddenly, so the daily backup is paused to keep the good copies.'), btn: L('شوف', 'Review'), action: 'cloudNow' };
+    const ref = c.lastAt || c.since;
+    if (ref && (Date.now() - new Date(ref).getTime()) / 86400000 >= 3) return { cls: '', text: L('آخر نسخة متشفرة اتعملت ', 'The last encrypted backup was ') + daysAgo(Math.floor((Date.now() - new Date(ref).getTime()) / 86400000)) + '.', btn: L('اعمل نسخة', 'Back up'), action: 'cloudNow' };
+    return null;
+  }
+  function cloudHTML() {
+    const c = cloudGet();
+    const h = '<hr><div class="row"><span>' + ic('lock', 'sm') + ' ' + L('نسخة متشفرة على السيرفر', 'Encrypted backup on the server') + '</span><b>' + (c ? L('شغالة', 'On') : L('مقفولة', 'Off')) + '</b></div>';
+    if (!c) return h + '<p class="muted small">' + L('نسخة كل يوم لوحدها، بتتشفر على موبايلك بكلمة سر النسخة قبل ما تتبعت. لو الموبايل ضاع، ترجّعها على موبايل جديد بنفس الكلمة.', 'A copy every day by itself, encrypted on your phone with a backup password before it is sent. If you lose the phone, restore it on a new one with the same password.') + '</p>' +
+      '<div class="btns"><button class="btn-main" data-action="cloudOn">' + L('شغّل النسخة المتشفرة', 'Turn on encrypted backup') + '</button><button data-action="cloudRestore">' + L('رجّع من السيرفر', 'Restore from server') + '</button></div>';
+    return h + '<p class="muted small">' + L('آخر نسخة على السيرفر: ', 'Last backup on the server: ') + esc(c.lastAt ? dateLabel(c.lastAt) : L('لسه', 'not yet')) + L('. السيرفر بيحتفظ بآخر ٧ أيام.', '. The server keeps the last 7 days.') + '</p>' +
+      '<div class="btns"><button class="btn-main" data-action="cloudNow">' + L('اعمل نسخة دلوقتي', 'Back up now') + '</button><button data-action="cloudRestore">' + L('رجّع من السيرفر', 'Restore from server') + '</button></div>' +
+      '<div class="btns"><button data-action="cloudOn">' + L('غيّر كلمة السر', 'Change password') + '</button><button class="btn-red" data-action="cloudOff">' + L('اقفل النسخة المتشفرة', 'Turn off') + '</button></div>';
+  }
+  function cloudPwSheet(restoring) {
+    const pw = ac => '<input type="password" autocomplete="' + ac + '" autocapitalize="off" autocorrect="off" spellcheck="false"';
+    openSheet('<h2>' + (restoring ? L('رجّع النسخة من السيرفر', 'Restore from the server') : L('كلمة سر النسخة', 'Backup password')) + '</h2>' +
+      '<p class="muted small">' + (restoring ? L('اكتب كلمة سر النسخة اللي عملتها قبل كده.', 'Type the backup password you set before.')
+        : L('اختار كلمة طويلة، ١٢ حرف على الأقل، ومختلفة عن الرقم السري. لو نسيتها النسخة مش هتتفتح، ومحدش يقدر يرجّعها. احفظها في تطبيق Passwords على الآيفون.', 'Choose a long password, at least 12 characters, not your PIN. If you forget it, the backup cannot be opened and nobody can reset it. Save it in the iPhone Passwords app.')) + '</p>' +
+      // a fixed name so the iPhone saves the password under a clear label
+      '<input type="text" autocomplete="username" value="Masarefy backup" hidden readonly>' +
+      pw(restoring ? 'current-password' : 'new-password') + ' id="cloudPw" aria-label="' + L('كلمة السر', 'Password') + '">' +
+      (restoring ? '' : '<label class="f">' + L('اكتبها تاني', 'Type it again') + '</label>' + pw('new-password') + ' id="cloudPw2">') +
+      '<p class="muted small" id="cloudMsg" aria-live="polite"></p><div id="cloudPick"></div><button class="btn-main btn-block" data-action="' + (restoring ? 'cloudRestoreGo' : 'cloudSave') + '">' + (restoring ? L('رجّع', 'Restore') : L('احفظ واعمل نسخة', 'Save and back up')) + '</button>' +
+      '<button class="btn-ghost btn-block" data-action="cloudCancel">' + L('إلغاء', 'Cancel') + '</button>');
+  }
+  const cloudMsg = t => { const m = $('#cloudMsg'); if (m) m.textContent = t; };
+  let cloudWorking = false, cloudFound = null;
+  async function cloudSave() {
+    if (cloudWorking) return;
+    const pw = ($('#cloudPw') || {}).value || '', pw2 = ($('#cloudPw2') || {}).value || '';
+    if (pw.trim().length < 12) return cloudMsg(L('لازم ١٢ حرف على الأقل.', 'It needs at least 12 characters.'));
+    if (pw !== pw2) return cloudMsg(L('الكلمتين مش زي بعض.', 'The two do not match.'));
+    if (/^\d+$/.test(pw)) return cloudMsg(L('استخدم كلمة فيها حروف، مش أرقام بس.', 'Use letters too, not only numbers.'));
+    if (cloudBusy) return cloudMsg(L('النسخة شغالة دلوقتي، استنى ثواني.', 'A backup is running, wait a few seconds.'));
+    cloudWorking = true;
+    try {
+      if (!(await nAutoServer(true))) return cloudMsg(cloudErr('server'));
+      cloudMsg(L('بجهز المفتاح…', 'Making the key…'));
+      const old = cloudGet(), k = await cloudKeys(pw);
+      if (old && old.id === k.id) { closeSheet(); return cloudBackup(); }
+      // is there already a backup with this password? then don't write over it by mistake
+      const r = await bFetch('/backup/get', { id: k.id, auth: k.auth, head: true });
+      if (r._status !== 200 && r._status !== 404) return cloudMsg(L('مقدرتش أوصل للسيرفر. جرب تاني.', 'Could not reach the server. Try again.'));
+      let base = null;
+      if (r._status === 200) {
+        const pick = await ask3(L('في نسخة بالكلمة دي من يوم ' + dateLabel(r.date) + '. ترجّعها على الموبايل ده، ولا تبدلها ببياناته؟', 'A backup with this password exists from ' + dateLabel(r.date) + '. Restore it to this phone, or replace it with this phone\'s data?'), L('رجّعها', 'Restore it'), L('ابدلها', 'Replace it'), L('إلغاء', 'Cancel'));
+        if (pick === 2) return cloudMsg('');
+        if (pick === 0) { cloudWorking = false; return cloudRestoreWith(k); }
+        base = r.v;
+      }
+      cloudSet({ id: k.id, auth: k.auth, key: k.key, last: null, lastAt: null, since: nowKey(), v: base, count: 0 });
+      cloudMsg(L('ببعت النسخة…', 'Sending the backup…'));
+      const res = await cloudBackup({ silent: true, base, drop: true });
+      if (res !== 'ok') { cloudSet(old); return cloudMsg(cloudErr(res === 'fail' || res === 'put' || res === 'token' ? '' : res)); }
+      // a new password means a new place on the server, so the old one is removed (tried again later if it fails)
+      if (old) { cloudForget(old); cloudDeletePending(); }
+      closeSheet(); render(); done(L('النسخة المتشفرة شغالة، وأول نسخة اتعملت', 'Encrypted backup is on, and the first copy is made'));
+    } catch (e) { cloudMsg(L('حصلت مشكلة. جرب تاني.', 'Something went wrong. Try again.')); }
+    finally { cloudWorking = false; }
+  }
+  async function cloudRestoreGo() {
+    if (cloudWorking) return;
+    const pw = ($('#cloudPw') || {}).value || '';
+    if (!pw) return cloudMsg(L('اكتب كلمة السر.', 'Type the password.'));
+    cloudWorking = true;
+    try {
+      if (!(await nAutoServer(true))) return cloudMsg(cloudErr('server'));
+      cloudMsg(L('بدوّر على النسخة…', 'Looking for the backup…'));
+      const k = await cloudKeys(pw);
+      cloudWorking = false;
+      return cloudRestoreWith(k);
+    } catch (e) { cloudMsg(L('حصلت مشكلة. جرب تاني.', 'Something went wrong. Try again.')); }
+    finally { cloudWorking = false; }
+  }
+  // v: a chosen older copy; without it, the newest
+  async function cloudRestoreWith(k, v) {
+    if (cloudWorking) return;
+    cloudWorking = true;
+    let obj, r;
+    try {
+      cloudMsg(L('بجيب النسخة…', 'Getting the backup…'));
+      r = await bFetch('/backup/get', v == null ? { id: k.id, auth: k.auth } : { id: k.id, auth: k.auth, v });
+      if (r._status === 404) return cloudMsg(L('مفيش نسخة بالكلمة دي. اتأكد منها.', 'No backup with this password. Check it.'));
+      if (r._status !== 200 || !r.data) throw new Error('get');
+      obj = JSON.parse(await unseal(r.data, k.key));
+    } catch (e) { return cloudMsg(e.message === 'old' ? L('النسخة محتاجة iOS أحدث.', 'This backup needs a newer iOS.') : L('مقدرتش أفتح النسخة. اتأكد من كلمة السر والنت.', 'Could not open the backup. Check the password and the connection.')); }
+    finally { cloudWorking = false; }
+    if (!C.validateBackup(obj)) return cloudMsg(L('النسخة دي مش من التطبيق.', 'This is not a backup of the app.'));
+    cloudFound = k;
+    // the date shown comes from inside the sealed copy, not from the server
+    const when = dateLabel(obj.exportedAt || r.date);
+    const older = (r.versions || []).filter(x => x.v !== r.v).reverse();
+    const pick = $('#cloudPick');
+    if (pick) pick.innerHTML = older.length ? '<p class="muted small">' + L('نسخ أقدم:', 'Older copies:') + '</p><div class="btns">' + older.map(x => '<button data-action="cloudRestoreV" data-id="' + x.v + '">' + esc(dateLabel(x.date)) + '</button>').join('') + '</div>' : '';
+    cloudMsg('');
+    if (!(await ask(L('أرجّع نسخة يوم ' + when + '؟ البيانات اللي على الموبايل ده هتتمسح وتتبدل بيها (' + obj.txs.length + ' حركة).', 'Restore the backup from ' + when + '? The data on this phone will be erased and replaced by it (' + obj.txs.length + ' transactions).'), L('رجّعها', 'Restore'), older.length ? L('لا، هختار أقدم', 'No, pick an older one') : L('لا', 'No')))) return;
+    delete obj.exportedAt;
+    // this phone keeps its own notifications link; a new phone takes the old one's settings, switched off until Allow
+    const here = S.settings.notify, keepN = here && here.token ? here : Object.assign({}, (obj.settings || {}).notify, { on: false });
+    const prev = cloudGet();
+    S = C.migrate(obj); S.settings.notify = keepN; S.settings.setupDone = true;
+    save();
+    if (prev && prev.id !== k.id) cloudForget(prev);
+    // the newest server copy is the base, so this phone's next backup simply follows it
+    const newest = (r.versions || []).length ? r.versions[r.versions.length - 1].v : r.v;
+    cloudSet({ id: k.id, auth: k.auth, key: k.key, last: today(), lastAt: r.date, since: nowKey(), v: newest, count: S.txs.length });
+    cloudFound = null;
+    closeSheet(); applyLang(); applyTheme(); renderTabs(); view = 'home'; render(); notifySync(true);
+    done(L('رجعت النسخة', 'Backup restored'));
+  }
+
   // ---------- events ----------
   function goView(v) { view = v; pendingQuick = null; render(); window.scrollTo(0, 0); }
   const actions = {
@@ -1919,6 +2161,19 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     heroReport: () => { month = C.ymOf(today()); goView('report'); },
     openPay: () => goView('pay'),
     openWeek: () => openWeek(),
+    cloudOn: () => cloudPwSheet(false), cloudRestore: () => cloudPwSheet(true), cloudSave: () => cloudSave(), cloudRestoreGo: () => cloudRestoreGo(),
+    cloudNow: () => cloudBackup(),
+    cloudRestoreV: el => { if (cloudFound) cloudRestoreWith(cloudFound, Number(el.dataset.id)); },
+    // from the first-time setup screen, Cancel goes back to it
+    cloudCancel: () => { closeSheet(); if (!S.settings.setupDone && !S.txs.length) setTimeout(openSetup, 350); },
+    cloudOff: async () => {
+      const c = cloudGet(); if (!c) return;
+      const del = await ask(L('أقفل النسخة المتشفرة. أمسح كمان النسخ اللي على السيرفر؟', 'Turn off the encrypted backup. Also delete the copies on the server?'), L('امسحها', 'Delete them'), L('سيبها', 'Keep them'));
+      if (del) cloudForget(c);
+      cloudSet(null); render();
+      if (del) cloudDeletePending().then(() => toast(lsGet(CLOUD_DEL, []).some(x => x.id === c.id) ? L('النسخة اتقفلت، والنسخ اللي على السيرفر هتتمسح أول ما النت يرجع', 'Backup is off. The server copies will be deleted when you are online') : L('النسخة اتقفلت والنسخ اللي على السيرفر اتمسحت', 'Backup is off and the server copies are deleted')));
+      else toast(L('النسخة المتشفرة اتقفلت', 'Encrypted backup is off'));
+    },
     nOn: () => nOn(),
     nPaste: async () => {
       try { const t = await navigator.clipboard.readText(); if (t && $('#nServer')) { $('#nServer').value = t.trim(); actions.nSaveServer(); return; } } catch (e) { /* not allowed */ }
@@ -2173,7 +2428,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'open') openRoute(e.data.url); });
   window.addEventListener('hashchange', () => openRoute(location.hash));
   if (location.hash && !(!S.settings.setupDone && !S.txs.length)) openRoute(location.hash);
-  notifySync(true);
+  notifySync(true); cloudDaily();
   // refresh "today" when coming back to the app
   let hiddenAt = 0;
   window.addEventListener('pagehide', () => { if ($('#lock').hidden) markSeen(); notifySync(true); });
@@ -2183,7 +2438,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     else if (!$('#lock').hidden && $('#lock')._tryFace) $('#lock')._tryFace(true); // back to the app with the lock still up: try Face ID again
     if (C.rollDueDate(acc('card'), today())) save();
     if (!sheetOpen()) render();
-    notifySync(true);
+    notifySync(true); cloudDaily();
   });
   window.__app = { get state() { return S; }, actions, render, C };
 })();

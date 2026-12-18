@@ -118,6 +118,63 @@ ok('the old schedule is cleared on takeover', !(await st.get('state')) && !(awai
 ok('then the old token stops working', (await call('/sync', Object.assign({ token }, base))).code === 401);
 ok('oversized body refused', (await call('/sync', { token, x: 'a'.repeat(9000) })).code === 413);
 
+// ---------- encrypted backup ----------
+{
+  const st2 = fakeStorage(); const B = new I.Store({ storage: st2 }, {}); B.fetchFn = async () => ({ status: 201 });
+  const c2 = async (p, body) => { const r = await B.fetch(new Request('https://store' + p, { method: 'POST', body: JSON.stringify(body) })); return { code: r.status, j: await r.json() }; };
+  const own = (await c2('/claim', {})).j.token;
+  ok('claim gives the first phone a token without push', typeof own === 'string' && own.length > 30);
+  ok('a second claim without the token is refused', (await c2('/claim', {})).code === 403);
+  ok('claim with the token gives it back', (await c2('/claim', { token: own })).j.token === own);
+  const id = 'a'.repeat(64), auth = 'k'.repeat(43), big = 'QUJD'.repeat(60000); // 240k chars, 3 chunks
+  ok('backup needs the owner token', (await c2('/backup/put', { id, auth, data: big, date: '2026-12-18' })).code === 401);
+  let r = await c2('/backup/put', { token: own, id, auth, data: big, date: '2026-12-18' });
+  ok('backup saved in chunks', r.code === 200 && [...st2.m.keys()].filter(k => k.startsWith('bkc:')).length === 3);
+  ok('the vault key is not stored as is', ![...st2.m.values()].some(v => v.includes(auth)));
+  r = await c2('/backup/get', { id, auth });
+  ok('restore with id and key, no token needed', r.code === 200 && r.j.data === big && r.j.date === '2026-12-18');
+  ok('wrong key is refused', (await c2('/backup/get', { id, auth: 'x'.repeat(43) })).code === 403);
+  ok('unknown vault: nothing found', (await c2('/backup/get', { id: 'b'.repeat(64), auth })).code === 404);
+  await c2('/backup/put', { token: own, id, auth, data: 'QUJD', date: '2026-12-18' });
+  r = await c2('/backup/get', { id, auth });
+  ok('same day replaces that day and its old chunks go', r.j.data === 'QUJD' && r.j.versions.length === 1 && [...st2.m.keys()].filter(k => k.startsWith('bkc:')).length === 1);
+  for (let d = 19; d <= 28; d++) await c2('/backup/put', { token: own, id, auth, data: 'RA' + d + '==', date: '2026-12-' + d });
+  r = await c2('/backup/get', { id, auth });
+  ok('keeps the last 7 days', r.j.versions.length === 7 && r.j.date === '2026-12-28' && [...st2.m.keys()].filter(k => k.startsWith('bkc:')).length === 7);
+  const old = r.j.versions[0];
+  ok('an older day can be restored', (await c2('/backup/get', { id, auth, v: old.v })).j.date === old.date);
+  ok('the same id with another key cannot overwrite', (await c2('/backup/put', { token: own, id, auth: 'z'.repeat(43), data: 'QQ==', date: '2026-12-29' })).code === 403);
+  await c2('/backup/put', { token: own, id: 'c'.repeat(64), auth, data: 'QQ==', date: '2026-12-29' });
+  ok('room for two vaults only', (await c2('/backup/put', { token: own, id: 'd'.repeat(64), auth, data: 'QQ==', date: '2026-12-29' })).code === 409);
+  ok('delete needs the key', (await c2('/backup/delete', { token: own, id: 'c'.repeat(64), auth: 'q'.repeat(43) })).code === 403);
+  await c2('/backup/delete', { token: own, id: 'c'.repeat(64), auth });
+  ok('after a delete there is room again and nothing is left of it', (await c2('/backup/put', { token: own, id: 'd'.repeat(64), auth, data: 'QQ==', date: '2026-12-29' })).code === 200 && ![...st2.m.keys()].some(k => k.includes('c'.repeat(64))));
+  ok('bad data refused', (await c2('/backup/put', { token: own, id, auth, data: '<script>', date: '2026-12-29' })).code === 400);
+  const huge = await B.fetch(new Request('https://store/backup/put', { method: 'POST', body: JSON.stringify({ token: own, id, auth, data: 'A'.repeat(6100000), date: '2026-12-29' }) }));
+  ok('too big refused', huge.status === 413);
+  // the phone says which copy it last saw
+  const id3 = 'e'.repeat(64);
+  await c2('/backup/delete', { token: own, id: 'd'.repeat(64), auth });
+  let p3 = await c2('/backup/put', { token: own, id: id3, auth, data: 'QQ==', date: '2026-12-20', base: null });
+  ok('a first copy with base null is saved and gives its number', p3.code === 200 && Number.isInteger(p3.j.v));
+  const v1 = p3.j.v;
+  ok('a phone that saw nothing cannot overwrite an existing copy', (await c2('/backup/put', { token: own, id: id3, auth, data: 'Qg==', date: '2026-12-21', base: null })).code === 409);
+  p3 = await c2('/backup/put', { token: own, id: id3, auth, data: 'Qg==', date: '2026-12-21', base: v1 });
+  ok('the phone that saw the newest copy can add one', p3.code === 200);
+  const stale = await c2('/backup/put', { token: own, id: id3, auth, data: 'Qw==', date: '2026-12-22', base: v1 });
+  ok('another phone backed up since: told, with the date, not overwritten', stale.code === 409 && stale.j.error === 'changed' && stale.j.date === '2026-12-21');
+  const hd = await c2('/backup/get', { id: id3, auth, head: true });
+  ok('head gives the dates without the data', hd.code === 200 && !hd.j.data && hd.j.versions.length === 2 && hd.j.v === p3.j.v);
+  ok('chunks carry a random part', [...st2.m.keys()].some(k => new RegExp('^bkc:' + id3 + ':\\d+:[0-9a-f]{12}:0$').test(k)));
+  // a vault nobody wrote to for 30 days makes room for a new one
+  const full = await c2('/backup/put', { token: own, id: 'f'.repeat(64), auth, data: 'QQ==', date: '2026-12-22' });
+  ok('two vaults: no room for a third', full.code === 409 && full.j.error !== 'changed');
+  const m = JSON.parse(st2.m.get('bk:' + id3)); m.versions.forEach(x => { x.at -= 31 * 86400000; }); st2.m.set('bk:' + id3, JSON.stringify(m));
+  const room = await c2('/backup/put', { token: own, id: 'f'.repeat(64), auth, data: 'QQ==', date: '2026-12-22' });
+  ok('an old unused vault is removed to make room', room.code === 200 && !st2.m.has('bk:' + id3) && ![...st2.m.keys()].some(k => k.includes(id3)));
+  ok('the vault list has no repeats', new Set(JSON.parse(st2.m.get('bkids'))).size === JSON.parse(st2.m.get('bkids')).length);
+}
+
 // ---------- the worker front ----------
 const names = []; const env = { APP_ORIGIN: 'https://karimmosallam.github.io', STORE_NAME: 'main-1', STORE: { idFromName: n => (names.push(n), 'id'), get: () => S } };
 let wr = await I.default.fetch(new Request('https://w/', { method: 'GET' }), env);
@@ -126,6 +183,8 @@ wr = await I.default.fetch(new Request('https://w/sync', { method: 'OPTIONS' }),
 ok('CORS only for the app address', wr.status === 204 && wr.headers.get('Access-Control-Allow-Origin') === 'https://karimmosallam.github.io');
 wr = await I.default.fetch(new Request('https://w/cron', { method: 'POST' }), env);
 ok('cron cannot be called from outside', wr.status === 404);
+wr = await I.default.fetch(new Request('https://w/backup/put', { method: 'POST', headers: { Origin: 'https://karimmosallam.github.io', 'Content-Length': '9000000' }, body: 'x' }), env);
+ok('a body that says it is too big is refused before reading', wr.status === 413);
 await I.default.fetch(new Request('https://w/vapid', { method: 'GET' }), env);
 ok('the store name comes from the settings', names.every(n => n === 'main-1') && names.length > 0);
 console.log(fails ? fails + ' FAILED of ' + n : 'ALL OK ' + n); process.exit(fails ? 1 : 0);

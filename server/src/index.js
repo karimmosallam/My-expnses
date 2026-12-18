@@ -6,6 +6,9 @@ import { makeVapid, sendPush, b64u } from './webpush.js';
 const TZ = 'Africa/Cairo';
 const STALE_MS = 30 * 86400000; // after 30 days with no word from the phone, a new phone may take over
 const MAX_SUBS = 5;
+// encrypted backups: the phone encrypts before sending, the server only keeps the sealed bytes
+const MAX_VAULTS = 2, KEEP_VERSIONS = 7, CHUNK = 100000, MAX_BACKUP = 6000000;
+const HEX64 = /^[0-9a-f]{64}$/, B64U = /^[A-Za-z0-9_-]{22,100}$/, B64 = /^[A-Za-z0-9+/=]+$/;
 const TIME = /^([01][0-9]|2[0-3]):([0-5][0-9])$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 export const DEFAULT_PREFS = {
@@ -149,11 +152,12 @@ export class Store {
     if (req.method === 'GET' && path === '/vapid') return json({ publicKey: (await this.vapid()).publicKey });
     if (req.method !== 'POST') return json({ error: 'not found' }, 404);
     const raw = await req.text();
-    if (raw.length > 8000) return json({ error: 'too big' }, 413);
+    if (raw.length > (path === '/backup/put' ? MAX_BACKUP + 2000 : 8000)) return json({ error: 'too big' }, 413);
     let b; try { b = JSON.parse(raw || '{}'); } catch (e) { return json({ error: 'bad json' }, 400); }
-    if (path === '/register') {
+    if (path === '/backup/get') return this.backupGet(b);
+    if (path === '/register' || path === '/claim') {
       const sub = b.subscription;
-      if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || sub.endpoint.length > 1000 || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string') return json({ error: 'bad subscription' }, 400);
+      if (path === '/register' && (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || sub.endpoint.length > 1000 || !sub.keys || typeof sub.keys.p256dh !== 'string' || typeof sub.keys.auth !== 'string')) return json({ error: 'bad subscription' }, 400);
       const owner = await this.storage.get('owner');
       let token = null;
       if (await this.authed(b.token)) token = b.token;
@@ -163,6 +167,7 @@ export class Store {
         await this.storage.put('subs', []);
         await this.storage.delete('state'); await this.storage.delete('sent');
       } else return json({ error: 'this server already belongs to another phone' }, 403);
+      if (path === '/claim') { await this.touch(); return json({ token }); }
       let subs = ((await this.storage.get('subs')) || []).filter(s => s.endpoint !== sub.endpoint);
       subs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, added: Date.now() });
       await this.storage.put('subs', subs.slice(-MAX_SUBS));
@@ -177,12 +182,82 @@ export class Store {
       const t = TEXT[b.lang === 'ar' ? 'ar' : st.lang] || TEXT.en;
       return json({ sent: await this.push({ title: t.test[0], body: t.test[1], tag: 'test', url: '#' }, typeof b.endpoint === 'string' ? b.endpoint : null) });
     }
+    if (path === '/backup/put') return this.backupPut(b);
+    if (path === '/backup/delete') return this.backupDelete(b);
     if (path === '/unregister') {
       const subs = ((await this.storage.get('subs')) || []).filter(s => s.endpoint !== b.endpoint);
       await this.storage.put('subs', subs);
       return json({ ok: true });
     }
     return json({ error: 'not found' }, 404);
+  }
+  // ---- encrypted backup ----
+  // a vault is found by an id and opened by a key that the phone works out from the backup password;
+  // the server keeps only a hash of that key and the sealed data, in chunks
+  async vaultMeta(b) {
+    if (typeof b.id !== 'string' || !HEX64.test(b.id) || typeof b.auth !== 'string' || !B64U.test(b.auth)) return { err: json({ error: 'bad vault' }, 400) };
+    const meta = await this.storage.get('bk:' + b.id), h = await sha(b.auth);
+    if (meta && meta.auth !== h) return { err: json({ error: 'not allowed' }, 403) };
+    return { meta, h };
+  }
+  async backupPut(b) {
+    const { meta: m0, h, err } = await this.vaultMeta(b); if (err) return err;
+    if (typeof b.data !== 'string' || !b.data || b.data.length > MAX_BACKUP || !B64.test(b.data)) return json({ error: 'bad data' }, 400);
+    if (typeof b.date !== 'string' || !DATE.test(b.date)) return json({ error: 'bad date' }, 400);
+    let meta = m0;
+    // the phone says which copy it last saw; if another phone backed up since, it is told instead of overwriting
+    if ('base' in b) {
+      const top = meta && meta.versions.length ? meta.versions[meta.versions.length - 1] : null;
+      if ((top ? top.v : null) !== b.base) return json({ error: 'changed', v: top ? top.v : null, date: top ? top.date : null }, 409);
+    }
+    if (!meta) {
+      let ids = (await this.storage.get('bkids')) || [];
+      if (ids.length >= MAX_VAULTS) {
+        // a backup nobody has written to for 30 days makes room
+        for (const id of ids.slice()) {
+          const m = await this.storage.get('bk:' + id);
+          const last = m && m.versions.length ? m.versions[m.versions.length - 1].at : 0;
+          if (Date.now() - last > STALE_MS) { await this.dropVault(id, m); ids = ids.filter(x => x !== id); }
+          if (ids.length < MAX_VAULTS) break;
+        }
+      }
+      if (ids.length >= MAX_VAULTS) return json({ error: 'no room for another backup' }, 409);
+      if (!ids.includes(b.id)) ids.push(b.id);
+      await this.storage.put('bkids', ids);
+      meta = { auth: h, versions: [], next: 1 };
+    }
+    // one version a day: a second backup on the same day replaces that day's
+    const drop = [];
+    let ver = meta.versions.length && meta.versions[meta.versions.length - 1].date === b.date ? meta.versions.pop() : null;
+    if (ver) drop.push(ver);
+    ver = { v: meta.next++, k: hexOf(crypto.getRandomValues(new Uint8Array(6))), date: b.date, at: Date.now(), n: Math.ceil(b.data.length / CHUNK), size: b.data.length };
+    for (let i = 0; i < ver.n; i++) await this.storage.put(ckey(b.id, ver, i), b.data.slice(i * CHUNK, (i + 1) * CHUNK));
+    meta.versions.push(ver);
+    while (meta.versions.length > KEEP_VERSIONS) drop.push(meta.versions.shift());
+    await this.storage.put('bk:' + b.id, meta);
+    for (const d of drop) for (let i = 0; i < d.n; i++) await this.storage.delete(ckey(b.id, d, i));
+    return json({ ok: true, v: ver.v, date: ver.date, versions: meta.versions.length });
+  }
+  async dropVault(id, meta) {
+    if (meta) for (const d of meta.versions) for (let i = 0; i < d.n; i++) await this.storage.delete(ckey(id, d, i));
+    await this.storage.delete('bk:' + id);
+  }
+  async backupDelete(b) {
+    const { meta, err } = await this.vaultMeta(b); if (err) return err;
+    await this.dropVault(b.id, meta);
+    await this.storage.put('bkids', ((await this.storage.get('bkids')) || []).filter(x => x !== b.id));
+    return json({ ok: true });
+  }
+  async backupGet(b) {
+    const { meta, err } = await this.vaultMeta(b); if (err) return err;
+    if (!meta || !meta.versions.length) return json({ error: 'no backup' }, 404);
+    const ver = Number.isInteger(b.v) ? meta.versions.find(x => x.v === b.v) : meta.versions[meta.versions.length - 1];
+    if (!ver) return json({ error: 'no such version' }, 404);
+    const versions = meta.versions.map(x => ({ v: x.v, date: x.date }));
+    if (b.head === true) return json({ date: ver.date, at: ver.at, v: ver.v, versions });
+    let data = '';
+    for (let i = 0; i < ver.n; i++) { const c = await this.storage.get(ckey(b.id, ver, i)); if (typeof c !== 'string') return json({ error: 'backup is incomplete' }, 500); data += c; }
+    return json({ date: ver.date, at: ver.at, v: ver.v, data, versions });
   }
   async cron(ms) {
     const st = await this.storage.get('state'); const subs = (await this.storage.get('subs')) || [];
@@ -203,14 +278,20 @@ export class Store {
   }
 }
 
+const hexOf = u => Array.from(u, x => x.toString(16).padStart(2, '0')).join('');
+// each copy's chunks carry a random part, so two backups at the same moment never write into each other's chunks
+const ckey = (id, ver, i) => 'bkc:' + id + ':' + ver.v + (ver.k ? ':' + ver.k : '') + ':' + i;
 // change STORE_NAME in wrangler.jsonc to start a fresh store (new keys, no owner), e.g. if the phone lost its token
 function stub(env) { return env.STORE.get(env.STORE.idFromName(env.STORE_NAME || 'main')); }
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
     if (req.method === 'OPTIONS') return cors(env, new Response(null, { status: 204 }));
-    if (url.pathname === '/' && req.method === 'GET') return cors(env, new Response('Masarefy notifications server is running.', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
-    if (!['/vapid', '/register', '/sync', '/test', '/unregister'].includes(url.pathname)) return cors(env, json({ error: 'not found' }, 404));
+    if (url.pathname === '/' && req.method === 'GET') return cors(env, new Response('Masarefy server is running (notifications and encrypted backup).', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+    if (!['/vapid', '/register', '/claim', '/sync', '/test', '/unregister', '/backup/put', '/backup/get', '/backup/delete'].includes(url.pathname)) return cors(env, json({ error: 'not found' }, 404));
+    // refuse a body that says it is too big before reading it
+    const len = Number(req.headers.get('content-length') || 0);
+    if (len > (url.pathname === '/backup/put' ? MAX_BACKUP + 4000 : 16000)) return cors(env, json({ error: 'too big' }, 413));
     const res = await stub(env).fetch(new Request('https://store' + url.pathname, { method: req.method, headers: { 'Content-Type': 'application/json' }, body: req.method === 'POST' ? await req.text() : undefined }));
     return cors(env, new Response(res.body, res));
   },

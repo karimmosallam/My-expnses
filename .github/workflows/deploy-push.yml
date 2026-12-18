@@ -1,4 +1,3 @@
-# Deploys the notifications server (Cloudflare Worker) from server/.
 # Deploys the notifications server (folder server/) to Cloudflare Workers.
 # It uses two repository secrets that the owner added: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 # No key is kept here: the server makes its own push keys on first use and keeps them in its own storage.
@@ -57,6 +56,8 @@ jobs:
             fi
             sub="$name"
           fi
+          # the account's own address (made by Cloudflare) can hold personal words: keep it out of the public log
+          case "$sub" in masarefy-*) ;; *) echo "::add-mask::$sub" ;; esac
           echo "SUBDOMAIN=$sub" >> "$GITHUB_ENV"
           export CLOUDFLARE_API_TOKEN="$tok" CLOUDFLARE_ACCOUNT_ID="$acc"
           if ! npx --yes wrangler@4 deploy 2>&1 | tee /tmp/deploy.log; then
