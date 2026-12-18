@@ -48,6 +48,10 @@ jobs:
             r=$(api -X PUT "https://api.cloudflare.com/client/v4/accounts/$acc/workers/subdomain" --data "{\"subdomain\":\"$name\"}")
             if [ "$(echo "$r" | jq -r '.success')" != "true" ]; then
               c2=$(echo "$r" | jq -r '[.errors[]? | "\(.code) \(.message)"] | join("; ")')
+              accs=$(api "https://api.cloudflare.com/client/v4/accounts?per_page=50")
+              n=$(echo "$accs" | jq -r '[.result[]?] | length'); m=$(echo "$accs" | jq -r --arg a "$acc" '[.result[]? | select(.id == $a)] | length')
+              scr=$(api "https://api.cloudflare.com/client/v4/accounts/$acc/workers/scripts" | jq -r 'if .success then "ok" else ([.errors[]? | "\(.code) \(.message)"] | join("; ")) end')
+              echo "::error title=diagnose::The token sees $n account(s); the saved Account ID matches $m of them. Listing Workers scripts: $scr"
               echo "::error title=subdomain::Could not read or create the workers.dev address. Read: $c1. Create: $c2. The token needs Account > Workers Scripts > Edit on this account."; exit 1
             fi
             sub="$name"
