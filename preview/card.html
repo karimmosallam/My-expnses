@@ -8,11 +8,26 @@
 <link rel="stylesheet" href="../tokens.css">
 <link rel="stylesheet" href="../styles.css">
 <script>
+  /* the app's navy and gold colours, light and dark, set the same way app.js does */
+  var PV_PAL = {
+    light: ['#f6f6fa', '#ffffff', '#141626', '#63677e', '#e8e9f1', '#1e2246', '#e9ecfb', 'linear-gradient(150deg,#434aa0 0%,#1e2246 55%,#121430 100%)', '#ffffff', '#ffffff', '0 14px 32px rgba(30,34,70,.28)'],
+    dark: ['#0f1126', '#1a1d3d', '#f1f0fa', '#9a9ec2', '#2a2e58', '#e3b950', '#3a3640', 'linear-gradient(150deg,#3a3390 0%,#22265c 55%,#161936 100%)', '#ffffff', '#1a1406', '0 16px 40px rgba(0,0,0,.5)']
+  };
+  function pvApply(t) {
+    var r = document.documentElement, p = PV_PAL[t];
+    r.dataset.theme = t; r.dataset.accent = 'violet';
+    ['--bg', '--card', '--text', '--muted', '--line', '--accent', '--accent2', '--grad', '--hero-text'].forEach(function (v, i) { r.style.setProperty(v, p[i]); });
+    r.style.setProperty('--on-accent', p[9]);
+    r.style.setProperty('--hero-chip', 'rgba(255,255,255,.14)');
+    r.style.setProperty('--hero-line', 'rgba(255,255,255,.18)');
+    r.style.setProperty('--shadow-hero', p[10]);
+    r.style.setProperty('--acc-shadow', t === 'dark' ? 'rgba(227,185,80,.35)' : 'rgba(30,34,70,.35)');
+  }
   /* light or dark from the phone, before the page paints */
   (function () {
     var t = null; try { t = localStorage.getItem('masarefy_preview_theme'); } catch (e) {}
     if (t !== 'light' && t !== 'dark') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    document.documentElement.dataset.theme = t;
+    pvApply(t);
   })();
 </script>
 <style>
@@ -219,7 +234,7 @@
     el.innerHTML = '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[el.dataset.i] || '') + '</svg>' + el.innerHTML;
   });
   function theme(t) {
-    document.documentElement.dataset.theme = t;
+    pvApply(t);
     try { localStorage.setItem('masarefy_preview_theme', t); } catch (e) {}
     document.querySelectorAll('[data-theme-pick]').forEach(function (b) { b.classList.toggle('on', b.dataset.themePick === t); });
   }
