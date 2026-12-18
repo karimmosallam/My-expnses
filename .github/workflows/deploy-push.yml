@@ -63,6 +63,13 @@ jobs:
             *)
               echo "::add-mask::$sub"
               name="masarefy-$(openssl rand -hex 3)"
+              # Cloudflare keeps one address per account: remove the old one, then make the new one
+              # (if this stops halfway, the next run sees no address and makes a neutral one)
+              r=$(api -X DELETE "https://api.cloudflare.com/client/v4/accounts/$acc/workers/subdomain")
+              if [ "$(echo "$r" | jq -r '.success')" != "true" ]; then
+                c4=$(echo "$r" | jq -r '[.errors[]? | "\(.code) \(.message)"] | join("; ")' | sed "s/$sub/***/g")
+                echo "::error title=subdomain::Could not remove the old workers.dev address: $c4"; exit 1
+              fi
               r=$(api -X PUT "https://api.cloudflare.com/client/v4/accounts/$acc/workers/subdomain" --data "{\"subdomain\":\"$name\"}")
               if [ "$(echo "$r" | jq -r '.success')" != "true" ]; then
                 c3=$(echo "$r" | jq -r '[.errors[]? | "\(.code) \(.message)"] | join("; ")' | sed "s/$sub/***/g")
