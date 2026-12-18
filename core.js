@@ -445,6 +445,29 @@
     return { id: cands[0] ? cands[0].id : null, sure: false, guessed: false, options: cands.map(a => a.id) };
   }
 
+  // A bank message for money sent to the credit card: the account it left (never the card), the amount, the date.
+  // Only reads; nothing is saved here.
+  function payCardFromSMS(state, raw, now) {
+    const p = parseSMS(raw, now);
+    const out = { hash: p.hash, ref: p.ref, date: p.date, amount: p.amount, fee: p.fee || 0, fx: p.currency === 'FX', accountId: null, fromCard: false, dup: null };
+    const d = findDuplicate(state, p); if (d) out.dup = d.reason;
+    const banks = state.accounts.filter(a => a.type === 'bank');
+    const card = state.accounts.filter(a => a.type === 'card');
+    const one = list => list.length === 1 ? list[0].id : null;
+    // the account number first, then a debit card number; the credit card's own number names where the money went
+    const onCard = !!(p.isCredit || (p.cardDigits && card.some(a => digitsMatch(a.cardDigits, p.cardDigits) || digitsMatch(a.digits, p.cardDigits))));
+    let id = p.accountDigits ? one(banks.filter(a => digitsMatch(a.digits, p.accountDigits))) : null;
+    if (!id && p.cardDigits && !onCard) id = one(banks.filter(a => digitsMatch(a.cardDigits, p.cardDigits)));
+    if (!id && !p.accountDigits && !onCard && p.bank) id = one(banks.filter(a => a.bank === p.bank));
+    out.accountId = id;
+    // a message about the card itself (payment received on the card, a purchase, a statement): it does not say which account paid
+    const cardMsg = p.kind === 'statement' || (onCard && !p.accountDigits) || (p.kind === 'purchase' && !id);
+    if (!id && cardMsg) out.fromCard = true;
+    if (p.kind === 'transfer_in' && !cardMsg) out.accountId = null;
+    if (p.kind === 'statement') { out.amount = null; out.fromCard = true; }
+    return out;
+  }
+
   function findMerchant(state, name) {
     const key = normMerchant(name);
     if (!key) return null;
@@ -834,6 +857,15 @@
     const est = Math.max(0, round2(cardSpendBetween(state, a.id, C1, today) + cardInstBetween(state, a.id, C1, C2) - paidToward(state, a.id, sd, dd, C1, today)));
     return Object.assign(base, { closed: false, overdue: false, dueDate: D2, daysToDue: daysBetween(today, D2), dueAmount: est, source: 'calc', estimated: true,
       unbilled: 0, partial: addDays(C1, 1) < state.trackingStart, period: C1 + '_' + C2, paid: false });
+  }
+  // the two parts of the amount cardCycle works out (same period and same rules): card purchases minus refunds, and instalments
+  function cardCycleParts(state, today, id) {
+    const cyc = cardCycle(state, today, id);
+    if (!cyc || cyc.needSetup) return null;
+    const a = cyc.account, from = cyc.closed ? cyc.prevClose : cyc.closeDate, to = cyc.closed ? cyc.closeDate : cyc.nextClose;
+    const purchases = cardSpendBetween(state, a.id, from, cyc.closed ? to : today);
+    const instalments = cardInstBetween(state, a.id, from, to);
+    return { from, to, purchases, instalments, total: round2(purchases + instalments) };
   }
   // the lock asks again only when the app was away longer than the minutes chosen in Settings (0 = every time)
   function lockDue(lastSeen, now, minutes) {
@@ -1252,11 +1284,11 @@
     return { from, to: today, total: round2(total), prev: round2(prev), diff: round2(total - prev), count, top };
   }
 
-  const APP_VERSION = '2026-12-18b';
+  const APP_VERSION = '2026-12-18c';
 
   return { APP_VERSION, NOTIFY_DEFAULTS, notifySettings, notifyPayload, weekSummary, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
-    cardCycle, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, isSpendAcc, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
+    cardCycle, cardCycleParts, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, isSpendAcc, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
     uid, hashText, normArabic, normMerchant, parseNumberWords, parseSMS, parseDateFrom, startsWithName, parseQuick, learnWords, defaultState,
-    catById, account, matchAccount, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, repaidOf, lendLeft, lendKindOf, openLends, lendTotals, repayCheck, typeName, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
+    catById, account, matchAccount, payCardFromSMS, feeCfg, instapayFee, fxFee, isFxMerchant, detectFeeGap, makeFeeTx, draftFee, editFeeMode, removeTxAndFees, repaidOf, lendLeft, lendKindOf, openLends, lendTotals, repayCheck, typeName, findMerchant, txEffects, balances, instalmentDates, instalmentStatus, instalmentEntries, instalmentsDueInMonth,
     monthReport, fixedStatus, suggestFixed, paidFixed, findDuplicate, findInternalPair, findIncomeForInternal, findRepayFor, cardInfo, rollDueDate, monthCSV, validateBackup, migrate, validateSetup, applySetup, TYPE_NAMES };
 });

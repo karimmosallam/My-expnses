@@ -342,7 +342,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   // ---------- render ----------
   function render() {
     $$('#tabs button[data-tab]').forEach(b => { const on = b.dataset.tab === view || ((view === 'pay' || view === 'owed' || view === 'card') && b.dataset.tab === 'home'); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    const titles = { home: L('مصاريفي', 'Masarefy'), txs: L('الحركات', 'Activity'), report: L('تقرير الشهر', 'Monthly report'), card: L('الكارت والأقساط', 'Card & instalments'), settings: L('الإعدادات', 'Settings'), pay: L('مدفوعات الشهر', 'This month\'s payments'), owed: L('فلوس هترجعلي', 'Money coming back') };
+    const titles = { home: L('مصاريفي', 'Masarefy'), txs: L('الحركات', 'Activity'), report: L('تقرير الشهر', 'Monthly report'), card: L('الكارت', 'Credit card'), settings: L('الإعدادات', 'Settings'), pay: L('مدفوعات الشهر', 'This month\'s payments'), owed: L('فلوس هترجعلي', 'Money coming back') };
     $('#title').textContent = titles[view];
     const v = $('#view');
     const changed = view !== lastView; lastView = view;
@@ -355,6 +355,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     else v.innerHTML = settingsHTML();
     if (changed) stagger(v);
     if (view === 'home') afterHome(v);
+    else if (view === 'card') afterCard(v);
   }
   // cards come in one after another when a page opens
   function stagger(v) {
@@ -788,49 +789,79 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   }
 
   // ----- card & instalments -----
+  // ----- the card page: the card itself, this month's two parts, what to pay, instalments, the card's activity -----
+  // the bank and the last 4 digits come from the account saved on the phone
+  const CARD_BRAND = { BM: ['بنك مصر', 'Banque Misr'], NBE: ['البنك الأهلي', 'NBE'], CIB: ['CIB', ''] };
+  function cardFace(c) {
+    const a = c.account, br = CARD_BRAND[a.bank];
+    const d4 = String((a.cardDigits && a.cardDigits[0]) || (a.digits && a.digits[0]) || '').slice(-4);
+    const nm = String(a.name || ''), visa = /visa/i.test(nm), tier = (nm.match(/platinum|signature|infinite|titanium|classic|gold|world/i) || [''])[0];
+    const pct = c.limit ? Math.min(100, Math.round(c.debt / c.limit * 100)) : 0;
+    const brand = br ? '<div class="bmc-brand">' + (BANK_LOGO[a.bank] ? '<img src="' + BANK_LOGO[a.bank] + '" alt="">' : '') + '<span><b>' + br[0] + '</b>' + (br[1] ? '<i>' + br[1] + '</i>' : '') + '</span></div>'
+      : '<div class="bmc-brand"><span><b>' + esc(accLabel(a)) + '</b></span></div>';
+    const kind = visa ? '<div class="bmc-visa"><b>VISA</b>' + (tier ? '<span>' + esc(tier.charAt(0).toUpperCase() + tier.slice(1).toLowerCase()) + '</span>' : '') + '</div>' : (br ? '<div class="bmc-visa"><span>' + esc(accLabel(a)) + '</span></div>' : '');
+    return '<div class="bmc"><div class="bmc-top">' + brand + '<div><div class="bmc-kind">' + L('ائتمان', 'Credit') + '</div>' + (d4 ? '<div class="bmc-dig"><bdi dir="ltr">•••• ' + esc(d4) + '</bdi></div>' : '') + '</div></div>' +
+      '<div class="bmc-band"><svg viewBox="0 0 340 70" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="#fff" stroke="#fff" opacity=".07"><rect x="8" y="14" width="10" height="46" rx="2"/><circle cx="56" cy="22" r="7" fill="none" stroke-width="4"/><rect x="54" y="28" width="4" height="32"/><rect x="47" y="32" width="18" height="4"/><path d="M80 60 Q92 8 104 60Z"/><rect x="116" y="40" width="24" height="20" rx="3"/><rect x="126" y="18" width="4" height="22"/><path d="M152 60 L164 16 L176 60Z"/><ellipse cx="200" cy="38" rx="13" ry="8" fill="none" stroke-width="4"/><circle cx="200" cy="38" r="3"/><rect x="224" y="10" width="6" height="50"/><rect x="234" y="20" width="6" height="40"/><rect x="260" y="14" width="10" height="46" rx="2"/><circle cx="308" cy="22" r="7" fill="none" stroke-width="4"/><rect x="306" y="28" width="4" height="32"/><rect x="299" y="32" width="18" height="4"/></g></svg></div>' +
+      '<div class="bmc-mid"><div><div class="lab">' + L('إجمالي مديونية الكارت', 'Total card debt') + '</div><div class="amt">' + cu() + ' ' + countN(c.debt, 'cdebt') + '</div></div>' + kind + '</div>' +
+      (c.limit ? '<div class="bmc-use"><div class="bmc-bar"><i data-p="' + pct + '" class="' + (pct >= 70 ? 'hi' : '') + '" style="width:' + pct + '%"></i></div>' +
+        '<div class="row2"><span>' + L('مستخدم ' + pct + '% من ' + fmt(c.limit), pct + '% of ' + fmt(c.limit) + ' used') + '</span><span>' + (c.available < 0 ? L('فوق الحد بـ ', 'Over the limit by ') + countN(-c.available, 'cavail') : L('المتاح ', 'Available ') + countN(c.available, 'cavail')) + '</span></div></div>'
+        : '<div class="bmc-use"><button class="bmc-set" data-action="editAccount" data-id="' + a.id + '">' + L('اكتب الحد الائتماني', 'Set the credit limit') + '</button></div>') + '</div>';
+  }
   function cardHTML() {
     const t = today();
     const c = C.cardInfo(S, 'card', t);
     if (!c) return '<div class="card empty">' + L('مفيش كارت.', 'No card.') + '</div>';
-    const cyc = C.cardCycle(S, t);
-    const pct = c.limit ? Math.min(100, Math.round(c.debt / c.limit * 100)) : 0;
-    let h = '<div class="card"><div class="row" style="justify-content:flex-start;gap:10px">' + acctBadge(c.account) + '<h2 style="margin:0">' + esc(accLabel(c.account)) + '</h2></div>';
-    if (cyc && cyc.needSetup) {
-      h += '<div class="banner info" style="margin-top:10px"><span>' + L('حدّد يوم قفل كشف الكارت ويوم السداد علشان أحسب المستحق وأقسّم المشتريات على الكشوف.', 'Set the card statement day and due day so I can work out what is due and split purchases between statements.') + '</span><button data-action="editAccount" data-id="' + c.account.id + '">' + L('حدّد', 'Set') + '</button></div>';
-    } else {
-      const srcTag = cyc.source === 'sms' ? L('من رسالة الكشف', 'from the statement SMS') : cyc.estimated ? L('تقديري، الكشف لسه مقفلش', 'estimate, statement not closed yet') : L('محسوب من مشترياتك', 'worked out from your purchases');
-      h += '<div class="two" style="margin-top:10px"><div class="stat main"><span class="muted">' + L('المستحق في الكشف الجاي', 'Due on the next statement') + '</span><b>' + cur(cyc.dueAmount) + '</b>' +
-        '<div class="small">' + (cyc.paid ? L('اتدفع ✓', 'Paid ✓') : L('ميعاد السداد ', 'Due ') + dateLabel(cyc.dueDate) + (cyc.overdue ? L(' (عدّى)', ' (overdue)') : ' · ' + inDays(cyc.daysToDue))) + '</div><span class="tag">' + esc(srcTag) + '</span></div>' +
-        '<div class="stat"><span class="muted">' + L('مشتريات لسه مدخلتش كشف', 'Purchases not on a statement yet') + '</span><b>' + (cyc.closed ? cur(cyc.unbilled) : '—') + '</b>' +
-        '<div class="small muted">' + (cyc.closed ? L('بعد قفل ', 'since the ') + dateLabel(cyc.closeDate) : L('كلها داخلة في الكشف الجاي', 'all in the next statement')) + '</div></div></div>';
-      if (cyc.partial && S.settings.partialOk !== cyc.period) h += '<div class="warn" style="margin-top:10px">' + L('الفترة دي فيها مشتريات من قبل ما تبدأ المتابعة، فالرقم ممكن يطلع أقل من الحقيقي. الصق رسالة الكشف علشان يبقى مظبوط.', 'This period includes purchases from before tracking began, so the number may be lower than the real one. Paste the statement SMS to make it exact.') +
-        '<div class="btns" style="margin-top:8px"><button data-action="partialOk" data-id="' + esc(cyc.period) + '">' + L('الرقم صح', 'The number is correct') + '</button></div></div>';
+    const a = c.account, cyc = C.cardCycle(S, t), parts = C.cardCycleParts(S, t);
+    let h = '<div class="ttl"><button class="back" data-action="tab" data-tab="home">' + ic('chevron', 'sm') + ' ' + L('الرئيسية', 'Home') + '</button><button class="set" data-action="editAccount" data-id="' + a.id + '" aria-label="' + L('إعدادات الكارت', 'Card settings') + '">' + ic('sliders', 'sm') + '</button></div>';
+    h += cardFace(c);
+    if (!cyc || cyc.needSetup || !parts) {
+      h += '<div class="banner info"><span>' + L('حدّد يوم قفل كشف الكارت ويوم السداد علشان أحسب المستحق وأقسّم المشتريات على الكشوف.', 'Set the card statement day and due day so I can work out what is due and split purchases between statements.') + '</span><button data-action="editAccount" data-id="' + a.id + '">' + L('حدّد', 'Set') + '</button></div>';
       h += '<div class="btns"><button class="btn-main" data-action="payCard">' + ic('check', 'sm') + ' ' + L('دفعت الكارت', 'I paid the card') + '</button></div>';
+    } else {
+      const end = parts.to, monthEnd = Number(end.slice(8, 10)) === C.daysInMonth(Number(end.slice(0, 4)), Number(end.slice(5, 7)));
+      const when = cyc.closed ? L('الكشف اللي قفل', 'Closed statement') : monthEnd ? L('الشهر ده', 'This month') : L('الكشف الحالي', 'This statement');
+      const pur = Math.max(0, parts.purchases), ins = parts.instalments;
+      h += '<div class="tiles"><div class="tile"><div class="tile-top"><span class="tile-ic pc">' + ic('card', 'sm') + '</span><span>' + L('المشتريات', 'Purchases') + '</span></div><div class="tile-n">' + countN(pur, 'cpur') + ' <span class="hero-c">' + cu() + '</span></div><div class="tile-sub">' + when + '</div></div>' +
+        '<div class="tile"><div class="tile-top"><span class="tile-ic ic2">' + ic('inst', 'sm') + '</span><span>' + L('الأقساط', 'Instalments') + '</span></div><div class="tile-n">' + countN(ins, 'cins') + ' <span class="hero-c">' + cu() + '</span></div><div class="tile-sub">' + when + '</div></div></div>';
+      const lab = cyc.closed ? (cyc.paid ? L('الكشف اتدفع', 'Statement paid') : L('مطلوب تدفعه', 'Due now')) : monthEnd ? L('المستحق الشهر ده', 'Due this month') : L('المستحق في الكشف الجاي', 'Due on the next statement');
+      const smsTotal = cyc.source === 'sms' ? C.round2(a.statementTotal) : null;
+      const paidPart = cyc.dueAmount > 0.005 ? C.round2((smsTotal != null ? smsTotal : parts.total) - cyc.dueAmount) : 0;
+      const sub = cyc.paid ? L('اتدفع ✓', 'Paid ✓') : (cyc.overdue ? L('كان ميعاده ', 'Was due ') + dateLabel(cyc.dueDate) + L(' (عدّى)', ' (overdue)') : L('ادفع قبل ', 'Pay by ') + dateLabel(cyc.dueDate) + (cyc.closed ? ' · ' + inDays(cyc.daysToDue) : '')) +
+        (paidPart > 0.005 && !cyc.paid ? SEP() + L('دفعت ', 'paid ') + fmt(paidPart) : '') + (smsTotal != null ? SEP() + L('الكشف ', 'statement ') + fmt(smsTotal) + L(' من الرسالة', ' from the SMS') : '') +
+        (smsTotal != null && c.minDue > 0 && !c.minPaid && !cyc.paid ? SEP() + L('الحد الأدنى ', 'minimum ') + fmt(c.minDue) : '');
+      h += '<section class="card"><div class="due-card"><div><div class="lab">' + lab + '</div><div class="n">' + countN(cyc.dueAmount, 'cdue') + ' <span class="hero-c">' + cu() + '</span></div><div class="when">' + sub + '</div></div>' +
+        '<button class="btn-main" data-action="payCard">' + ic('check', 'sm') + ' ' + L('دفعت الكارت', 'I paid the card') + '</button></div>';
+      if (pur + ins > 0.005) {
+        const pp = Math.round(pur / (pur + ins) * 100);
+        h += '<div class="due-split">' + (pur > 0.005 ? '<i class="sp-pc" style="flex:' + pur + '"></i>' : '') + (ins > 0.005 ? '<i class="sp-ic" style="flex:' + ins + '"></i>' : '') + '</div>' +
+          '<div class="due-key"><span class="k-pc">' + L('المشتريات ', 'Purchases ') + pp + '%</span><span class="k-ic">' + L('الأقساط ', 'Instalments ') + (100 - pp) + '%</span></div>';
+      }
+      if (cyc.closed && cyc.unbilled > 0.005) h += '<div class="due-next">' + L('الكشف الجاي لحد دلوقتي ', 'Next statement so far ') + fmt(cyc.unbilled) + ' ' + cu() + '</div>';
+      if (a.lastStatementNote === '__paste__' && smsTotal == null && cyc.closed && !cyc.paid) h += '<div class="due-next">' + L('لما توصلك رسالة الكشف الجديد الصقها علشان الرقم يبقى زي البنك.', 'When the new statement SMS arrives, paste it so the number matches the bank.') + '</div>';
+      h += '</section>';
+      if (cyc.partial && S.settings.partialOk !== cyc.period) h += '<div class="warn">' + L('الفترة دي فيها مشتريات من قبل ما تبدأ المتابعة، فالرقم ممكن يطلع أقل من الحقيقي. الصق رسالة الكشف علشان يبقى مظبوط.', 'This period includes purchases from before tracking began, so the number may be lower than the real one. Paste the statement SMS to make it exact.') +
+        '<div class="btns" style="margin-top:8px"><button data-action="partialOk" data-id="' + esc(cyc.period) + '">' + L('الرقم صح', 'The number is correct') + '</button></div></div>';
     }
-    const is = C.instSummary(S, t);
-    h += '<div class="row" style="margin-top:12px"><span>' + L('الأقساط', 'Instalments') + '</span><b>' + (is.count ? cur(is.monthly) + ' <span class="muted small">' + L('في الشهر · باقي ', 'a month · ') + is.monthsLeft + L(' شهور', ' months left') + '</span>' : L('مفيش أقساط', 'none')) + '</b></div>';
-    h += '<p class="muted small" style="margin-bottom:0">' + L('الشراء بالكارت بيتحسب مصروف مرة واحدة يوم الشراء. سداد الكارت تحويل بين حساباتك مش مصروف، والكشف نفسه مش مصروف. كل قسط بيتحسب في شهره بس.', 'A card purchase counts as an expense once, on the day you buy. Paying the card is a transfer between your accounts, not an expense, and the statement itself is not an expense. Each instalment counts only in its own month.') + '</p><p class="muted small" style="margin-bottom:0">' + L('ملاحظة: مشتريات آخر 2-3 أيام في الشهر ممكن البنك يحسبها على كشف الشهر اللي بعده.', 'Note: purchases in the last 2-3 days of a month may post to the next month\'s statement.') + '</p></div>';
-    h += '<div class="card"><h2>' + L('تفاصيل الكارت', 'Card details') + '</h2><div class="kv"><span class="muted">' + L('إجمالي المديونية', 'Total debt') + '</span><b class="small">' + cur(c.debt) + '</b>' +
-      '<span class="muted">' + L('الأقساط الباقية', 'Instalments left') + '</span><b class="small">' + cur(is.remaining) + '</b>' +
-      '<span class="muted">' + L('المتاح', 'Available') + '</span><b class="small">' + (c.limit ? cur(c.available) : '—') + '</b><span class="muted">' + L('الحد الائتماني', 'Credit limit') + '</span><b class="small">' + (c.limit ? cur(c.limit) : L('مش محدد', 'not set')) + '</b>' +
-      (c.statementTotal != null ? '<span class="muted">' + L('آخر كشف', 'Last statement') + '</span><b class="small">' + cur(c.statementTotal) + '</b><span class="muted">' + L('الحد الأدنى', 'Minimum due') + '</span><b class="small">' + cur(c.minDue || 0) + '</b>' : '') + '</div>' +
-      '<div class="bar amber" style="margin-top:10px"><i style="width:' + pct + '%"></i></div>' +
-      '<div class="btns"><button data-action="newInst">' + L('شراء جديد بالتقسيط', 'New instalment purchase') + '</button></div>' +
-      (c.account.lastStatementNote && c.statementTotal == null ? '<p class="muted small">' + esc(c.account.lastStatementNote === '__paste__' ? L('لما توصلك رسالة الكشف الجديد الصقها', 'When the new statement SMS arrives, paste it') : c.account.lastStatementNote) + '</p>' : '') + '</div>';
     const plans = (S.instalments || []).map(p => ({ p, s: C.instalmentStatus(p, t) }));
-    const active = plans.filter(x => x.s.left > 0), done = plans.filter(x => x.s.left === 0);
-    h += '<details class="card sec" data-sec="plans"' + (openSecs.has('plans') ? ' open' : '') + '><summary><h2>' + L('كل الأقساط', 'All instalments') + ' (' + active.length + ')</h2></summary><div class="list">' +
-      active.map(x => instPlanRow(x.p, x.s)).join('') + '</div>' + (done.length ? '<details><summary class="muted">' + L('أقساط خلصت (', 'Finished (') + done.length + ')</summary><div class="list">' + done.map(x => instPlanRow(x.p, x.s)).join('') + '</div></details>' : '');
+    const active = plans.filter(x => x.s.left > 0).sort((x, y) => x.s.left - y.s.left), done = plans.filter(x => x.s.left === 0);
+    h += '<div class="sec-head"><h2>' + L('الأقساط', 'Instalments') + '</h2><button class="btn-ghost" data-action="newInst">' + ic('plus', 'sm') + ' ' + L('جديد', 'New') + '</button></div>';
+    h += active.length ? '<div class="card list">' + active.map(x => instPlanRow(x.p, x.s)).join('') + '</div>' : '<div class="card empty">' + L('مفيش أقساط.', 'No instalments.') + '</div>';
+    if (done.length) h += '<details class="card sec" data-sec="plansDone"' + (openSecs.has('plansDone') ? ' open' : '') + '><summary><h2>' + L('أقساط خلصت (', 'Finished (') + done.length + ')</h2></summary><div class="list">' + done.map(x => instPlanRow(x.p, x.s)).join('') + '</div></details>';
     const ym = C.ymOf(t);
-    let rows = '';
-    for (let i = 0; i < 6; i++) { const m = C.addMonths(ym, i); rows += '<tr><td>' + C.monthLabel(m) + '</td><td class="num">' + money(C.instalmentsDueInMonth(S, m)) + '</td></tr>'; }
-    h += '<h3>' + L('حِمل الأقساط الجاي', 'Upcoming instalment load') + '</h3><table><tr><th>' + L('الشهر', 'Month') + '</th><th class="num">' + L('الأقساط', 'Instalments') + '</th></tr>' + rows + '</table></details>';
+    const rows = newestFirst(S.txs.filter(x => C.ymOf(x.date) === ym && (x.accountId === a.id || x.toAccountId === a.id)).map(x => ({ tx: x, date: x.date })), r => r.tx);
+    h += '<div class="sec-head"><h2>' + L('حركة الكارت', 'Card activity') + '</h2><span class="muted">' + L('الشهر ده', 'This month') + '</span></div>';
+    h += rows.length ? groupedRows(rows) : '<div class="card empty">' + L('مفيش حركة على الكارت الشهر ده.', 'No card activity this month.') + '</div>';
     return h;
   }
+  // the usage bar on the card fills from empty the first time the page opens
+  function afterCard(v) {
+    runCounts(v);
+    const bar = $('.bmc-bar i', v);
+    if (bar && window.requestAnimationFrame && !reduceMotion() && !shownNums.__cbar) { shownNums.__cbar = 1; const w = bar.style.width; bar.style.width = '0'; requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.width = w; })); }
+  }
   function instPlanRow(p, s) {
-    const pct = Math.round(s.paid / p.count * 100);
-    return '<div class="item" data-action="editInst" data-id="' + p.id + '"><div class="tx"><b><bdi>' + esc(p.merchant) + '</bdi></b><span>' + L('دفعت ', 'Paid ') + s.paid + L(' من ', ' of ') + p.count + SEP() +
-      (s.left ? L('باقي ', 'left ') + s.left + L('، آخر قسط ', ', last ') + C.monthLabel(s.lastYm) : L('خلص', 'done')) + '</span><div class="bar"><i style="width:' + pct + '%"></i></div></div><div class="am">' + money(p.monthly) + '</div></div>';
+    return '<div class="item" data-action="editInst" data-id="' + p.id + '">' + catIc(cat('inst')) + '<div class="tx"><b><bdi>' + esc(p.merchant) + '</bdi></b><span>' +
+      (s.left ? L('باقي ' + s.left + SEP() + 'آخر قسط ', s.left + ' left' + SEP() + 'ends ') + C.monthLabel(s.lastYm) : L('خلص', 'done') + SEP() + L('دفعت ', 'paid ') + s.paid + L(' من ', ' of ') + p.count) + '</span></div><div class="am">' + money(p.monthly) + '</div></div>';
   }
 
   function catChipHTML(c, action, on) {
@@ -1433,19 +1464,60 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     draft = { payCard: true };
     openSheet('<h2>' + L('سداد الكارت', 'Pay the card') + '</h2>' +
       (cyc && !cyc.needSetup && cyc.closed ? '<p class="muted small">' + L('المستحق ', 'Due ') + fmt(cyc.dueAmount) + ' ' + cu() + L('، ميعاد السداد ', ', payment date ') + dateLabel(cyc.dueDate) + '</p>' : '') +
+      '<label class="f">' + L('رسالة البنك اللي حوّلت منه', 'The message from the bank you paid from') + '</label>' +
+      '<textarea id="pcSms" placeholder="' + L('الصق الرسالة هنا، وأنا هعرف الحساب والمبلغ', 'Paste it here and I will fill in the account and the amount') + '"></textarea>' +
+      '<div class="btns"><button data-action="pcClip">' + L('الصق من الحافظة', 'Paste from clipboard') + '</button><button data-action="pcRead">' + L('افهم الرسالة', 'Read the message') + '</button></div>' +
+      '<div id="pcInfo"></div>' +
       '<label class="f">' + L('المبلغ', 'Amount') + '</label><input id="pcAmount" inputmode="decimal" value="' + (amount > 0 ? esc(amount) : '') + '" placeholder="0">' +
       '<label class="f">' + L('من حساب', 'From account') + '</label><select id="pcFrom">' + banks.map(b => '<option value="' + b.id + '"' + (b.id === from ? ' selected' : '') + '>' + esc(accLabel(b)) + '</option>').join('') + '</select>' +
       '<p class="muted small">' + L('ده تحويل من حسابك للكارت، مش مصروف جديد. المشتريات اتحسبت يوم ما اشتريتها.', 'This is a transfer from your account to the card, not a new expense. The purchases were counted the day you made them.') + '</p>' +
       '<div class="btns"><button class="btn-main" data-action="confirmPayCard">' + ic('check', 'sm') + ' ' + L('تأكيد السداد', 'Confirm payment') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
   }
+  // the bank's message for the money sent to the card: which account it left, how much, when
+  function pcRead() {
+    const text = ($('#pcSms') || {}).value || '';
+    const box = $('#pcInfo'); if (!box) return;
+    if (!text.trim()) { toast(L('الخانة فاضية', 'The box is empty')); return; }
+    const r = C.payCardFromSMS(S, text, new Date());
+    const d = draft; d.pcSms = null; d.pcReadText = text; d.pcDup = !!r.dup;
+    const warn = (msg, red) => { box.innerHTML = '<div class="warn' + (red ? ' red' : '') + '">' + msg + '</div>'; };
+    if (r.dup) return warn(r.dup === 'same' ? L('الرسالة دي اتسجلت قبل كده.', 'This message was already recorded.') : L('في حركة متسجلة بنفس الرقم المرجعي.', 'A transaction with the same reference is already recorded.'), true);
+    if (r.fromCard) return warn(L('دي رسالة الكارت نفسه. الصق رسالة البنك اللي الفلوس خرجت منه، أو اختار الحساب تحت.', 'This message is from the card itself. Paste the message from the bank the money left, or choose the account below.'));
+    if (!(r.amount > 0)) return warn(L('مش لاقي المبلغ في الرسالة. اكتبه بإيدك.', 'I could not find the amount in the message. Type it below.'));
+    if (r.fx) return warn(L('المبلغ في الرسالة بعملة أجنبية. اكتب المبلغ بالجنيه بإيدك.', 'The amount in the message is in a foreign currency. Type the amount in EGP below.'));
+    $('#pcAmount').value = r.amount;
+    if (r.accountId) $('#pcFrom').value = r.accountId;
+    d.pcSms = { hash: r.hash, ref: r.ref, date: r.date, fee: r.fee, accountId: r.accountId };
+    box.innerHTML = '<div class="banner info"><span>' + (r.accountId ? L('من ', 'From ') + esc(accName(r.accountId)) + ' · ' : '') + fmt(r.amount) + ' ' + cu() + (r.date ? ' · ' + dateLabel(r.date) : '') +
+      (r.fee > 0 ? '<br>' + L('ورسوم ', 'Plus a fee of ') + fmt(r.fee) + L('، هتتسجل رسوم بنكية', ', recorded as bank fees') : '') + '</span></div>' +
+      (r.accountId ? '' : '<div class="warn">' + L('مش عارف الفلوس خرجت من أنهي حساب، اختاره تحت.', 'I cannot tell which account the money left, choose it below.') + '</div>');
+  }
+  async function pcClip() {
+    try { const t = await navigator.clipboard.readText(); if (t) { if (!$('#pcSms')) return; $('#pcSms').value = t; pcRead(); return; } } catch (e) { /* not allowed */ }
+    if (!$('#pcSms')) return;
+    toast(L('دوس جوه الخانة واختار لصق', 'Tap inside the box and choose Paste'));
+    $('#pcSms').focus();
+  }
   function confirmPayCard() {
+    // a message in the box that was not read yet (or was changed after reading) is read first, so it is never saved twice
+    const smsText = (($('#pcSms') || {}).value || '').trim();
+    if (smsText && draft.pcReadText !== ($('#pcSms').value || '')) { pcRead(); toast(L('قريت الرسالة، راجع وأكّد', 'I read the message. Check it and confirm')); return; }
+    if (smsText && draft.pcDup) { toast(L('الرسالة دي اتسجلت قبل كده.', 'This message was already recorded.')); return; }
     const amount = C.toNum(C.normDigits($('#pcAmount').value)), from = $('#pcFrom').value, cardA = cardAcc();
     if (!(amount > 0)) { toast(L('اكتب المبلغ', 'Enter the amount')); return; }
     if (!from || !cardA) { toast(L('اختار الحساب', 'Choose the account')); return; }
-    const tx = addTx({ type: 'transfer', amount, accountId: from, toAccountId: cardA.id, note: L('سداد الكارت', 'Card payment'), date: nowKey(), source: 'quick' });
+    const m = draft && draft.pcSms;
+    if (m && C.findDuplicate(S, { hash: m.hash, ref: m.ref })) { toast(L('الرسالة دي اتسجلت قبل كده.', 'This message was already recorded.')); return; }
+    const tx = { type: 'transfer', amount, accountId: from, toAccountId: cardA.id, note: L('سداد الكارت', 'Card payment'), date: (m && m.date) || nowKey(), source: m ? 'sms' : 'quick' };
+    if (m && m.ref) tx.ref = m.ref;
+    if (m) tx.smsHash = m.hash;
+    addTx(tx);
+    // a fee written in the message left the same account (only when the message is from that account)
+    const feeTx = m && m.fee > 0 && (!m.accountId || m.accountId === from) ? addTx(C.makeFeeTx(tx, m.fee, from)) : null;
+    if (m) S.smsLog[m.hash] = nowKey();
     S.settings.withdrawAccount = from;
     save(); closeSheet(); render();
-    done(L('اتسجل سداد الكارت ', 'Card payment recorded ') + fmt(amount) + L(' من ', ' from ') + accName(from), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
+    done(L('اتسجل سداد الكارت ', 'Card payment recorded ') + fmt(amount) + L(' من ', ' from ') + accName(from) + (feeTx ? L(' ورسوم ', ' and a fee of ') + fmt(feeTx.amount) : ''), L('تراجع', 'Undo'), () => { removeTx(tx.id); if (m) delete S.smsLog[m.hash]; save(); render(); });
   }
 
   // ---------- instalments ----------
@@ -2274,7 +2346,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     fxFee: () => { readEntry(); const d = draft; d.feePick = 'fx'; d.feeTouched = false; if (!(d.amount > 0)) toast(L('اكتب المبلغ الأول', 'Enter the amount first')); openEntry(d); },
     wFeeSet: el => { const i = $('#wFee'); if (i) i.value = i.value === el.dataset.id ? '' : el.dataset.id; },
     toInstalment: () => { readEntry(); const t = S.txs.find(x => x.id === draft.editingId); if (t) openInst(null, t); },
-    payCard: () => openPayCard(), confirmPayCard,
+    payCard: () => openPayCard(), confirmPayCard, pcRead: () => pcRead(), pcClip: () => pcClip(),
     newInst: () => openInst(null), editInst: el => openInst(S.instalments.find(x => x.id === el.dataset.id)), saveInst, deleteInst: () => deleteInst(),
     monthPrev: () => { month = C.addMonths(month, -1); calSel = null; render(); },
     monthNext: () => { const n = C.addMonths(month, 1); if (n <= C.ymOf(today())) { month = n; calSel = null; render(); } },
