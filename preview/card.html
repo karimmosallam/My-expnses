@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Masarefy Card page looks</title>
+<title>Masarefy Card page</title>
 <link rel="stylesheet" href="../tokens.css">
 <link rel="stylesheet" href="../styles.css">
 <script>
@@ -35,166 +35,167 @@
   body { padding-bottom: var(--sp-10); }
   .pv-bar { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: calc(var(--sp-2) + var(--safe-t)) var(--page-x) var(--sp-2); max-width: var(--app-max); margin: 0 auto; }
   .pv-bar .row { gap: var(--sp-2); }
-  .pv-bar h1 { margin: 0; font-size: var(--fs-2xl); font-weight: var(--fw-x); letter-spacing: var(--track-tight); }
-  .pv-note { font-size: var(--fs-sm); color: var(--muted); margin: var(--sp-2) 0 0; }
+  .pv-note { font-size: var(--fs-sm); color: var(--muted); margin: 0; }
   .pv-theme { flex: 0 0 auto; }
-  .opt[hidden] { display: none; }
-  .ttl { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-2) 2px var(--sp-3); }
-  .ttl h2 { margin: 0; font-size: var(--fs-3xl); font-weight: var(--fw-x); letter-spacing: var(--track-tight); flex: 1; }
-  .back { width: var(--tap); height: var(--tap); padding: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow-sm); color: var(--text); }
-  .back svg { transform: rotate(180deg); }
-  .bd { display: grid; grid-template-columns: 1fr auto; gap: var(--sp-2) var(--sp-3); font-size: var(--fs-md); align-items: baseline; }
-  .bd b { font-variant-numeric: tabular-nums; text-align: end; }
-  .bd .tot { border-top: var(--hair) solid var(--line); padding-top: var(--sp-2); font-weight: var(--fw-b); font-size: var(--fs-lg); }
-  .bd .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-inline-end: 8px; vertical-align: 1px; }
-  .split { display: flex; height: 10px; border-radius: var(--r-pill); overflow: hidden; margin: var(--sp-3) 0 var(--sp-1); background: var(--surface-2); }
-  .split i { display: block; height: 100%; }
-  .c-pur { background: var(--accent); } .c-ins { background: var(--gold); } :root[data-theme="dark"] .c-pur { background: #8f96e6; }
-  .wcard.big { flex: none; max-width: none; width: 100%; height: 196px; }
-  .wcard .ubar { height: 6px; border-radius: var(--r-pill); background: var(--hero-chip); overflow: hidden; margin-top: var(--sp-2); }
-  .wcard .ubar i { display: block; height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-2)); border-radius: inherit; }
-  .chipnum { font-family: monospace; letter-spacing: 2px; }
-  .months { display: grid; grid-template-columns: repeat(6, 1fr); gap: var(--sp-2); align-items: end; height: 120px; margin-top: var(--sp-3); }
-  .months div { display: flex; flex-direction: column; align-items: center; gap: 4px; height: 100%; justify-content: flex-end; font-size: var(--fs-xs); color: var(--muted); }
-  .months i { display: block; width: 100%; max-width: 30px; border-radius: 6px 6px 3px 3px; background: var(--gold); }
-  .months div:first-child i { background: var(--accent); }
-  .months b { font-size: var(--fs-2xs); color: var(--text); font-variant-numeric: tabular-nums; }
-  .tl { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: var(--sp-4) 0 var(--sp-2); text-align: center; font-size: var(--fs-sm); }
-  .tl::before { content: ""; position: absolute; top: 9px; left: 16%; right: 16%; height: 4px; border-radius: 4px; background: var(--surface-2); }
-  .tl::after { content: ""; position: absolute; top: 9px; left: 16%; width: calc(68% * var(--p)); height: 4px; border-radius: 4px; background: var(--accent); }
-  .tl > div { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-  .tl i { width: 22px; height: 22px; border-radius: 50%; background: var(--card); border: 4px solid var(--surface-2); }
-  .tl i.on { border-color: var(--accent); }
-  .tl b { font-size: var(--fs-md); }
-  .tl span { color: var(--muted); font-size: var(--fs-xs); }
-  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); }
-  .three .stat b { font-size: var(--fs-md); }
-  .pchips { display: flex; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
-  .pchips span { font-size: var(--fs-sm); background: var(--surface-2); border-radius: var(--r-pill); padding: 5px 11px; font-weight: var(--fw-s); }
-  .left-tag { font-size: var(--fs-xs); font-weight: var(--fw-s); padding: 3px 9px; border-radius: var(--r-pill); background: var(--accent2); color: var(--accent); white-space: nowrap; }
-  .left-tag.soon { background: var(--greenbg); background: color-mix(in srgb, var(--green) 14%, transparent); color: var(--green); }
-  details.how { margin-top: var(--sp-3); }
-  details.how summary { color: var(--accent); font-weight: var(--fw-s); font-size: var(--fs-md); min-height: var(--tap); display: flex; align-items: center; }
-  details.how p { font-size: var(--fs-sm); color: var(--muted); margin: var(--sp-1) 0; }
-  .order { font-size: var(--fs-sm); color: var(--muted); margin: 0 2px var(--sp-2); }
-  .htl { display: flex; justify-content: space-between; margin-top: 6px; font-size: var(--fs-xs); opacity: .78; font-weight: var(--fw-m); }
-  .hsteps { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: var(--sp-4) 0 0; text-align: center; font-size: var(--fs-sm); }
-  .hsteps::before { content: ""; position: absolute; top: 8px; left: 16.6%; right: 16.6%; height: 4px; border-radius: 4px; background: var(--hero-chip); }
-  .hsteps::after { content: ""; position: absolute; top: 8px; left: 16.6%; width: calc(33.4% * var(--p)); height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--gold), var(--gold-2)); }
-  .hsteps > div { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
-  .hsteps i { width: 20px; height: 20px; border-radius: 50%; background: var(--hero-chip); border: 3px solid rgba(255,255,255,.35); }
-  .hsteps i.on { background: var(--gold); border-color: var(--gold-2); }
-  .hsteps b { font-size: var(--fs-md); } .hsteps span { font-size: var(--fs-xs); opacity: .78; }
-  .cl { padding-top: var(--sp-1); padding-bottom: var(--sp-1); }
-  .mline { font-size: var(--fs-sm); color: var(--muted); margin: var(--sp-3) 2px 0; line-height: 1.7; }
-  .mline b { color: var(--text); font-weight: var(--fw-s); white-space: nowrap; }
-  .tile-ic .i, .ic .i { width: 18px; height: 18px; }
+  :root { --bm-red: #c94a55; --bm-green: #2fb38a; --bm-gold: #d8b25a; }
+  [data-theme="dark"] { --bm-red: #d9606b; --bm-green: #3cc79b; }
+  .ttl { display: flex; align-items: center; justify-content: center; position: relative; margin: var(--sp-1) 0 var(--sp-3); min-height: var(--tap); }
+  .ttl h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-x); letter-spacing: .06em; text-transform: uppercase; }
+  .ttl .back { position: absolute; inset-inline-start: 0; background: transparent; color: var(--text); padding: 0 var(--sp-2); }
+  .ttl .back svg { transform: scaleX(-1); }
+  /* the card itself, dark like the real one in both modes */
+  .bmc { position: relative; overflow: hidden; aspect-ratio: 1.586; border-radius: 22px; color: #fff; padding: 18px 20px; display: flex; flex-direction: column;
+    background: radial-gradient(120% 80% at 50% 30%, #4a4a4c 0%, #2b2b2d 45%, #161617 100%); box-shadow: 0 18px 40px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.08); }
+  .bmc-top { display: flex; justify-content: space-between; align-items: flex-start; position: relative; z-index: 2; }
+  .bmc-brand { display: flex; align-items: center; gap: 8px; }
+  .bmc-brand img { width: 30px; height: auto; filter: drop-shadow(0 1px 1px rgba(0,0,0,.4)); }
+  .bmc-brand span { display: flex; flex-direction: column; line-height: 1.05; }
+  .bmc-brand b { font-size: 15px; font-weight: 700; }
+  .bmc-brand i { font-style: normal; font-size: 10px; letter-spacing: .14em; font-weight: 600; font-variant: small-caps; }
+  .bmc-kind { font-style: italic; font-weight: 800; font-size: 18px; }
+  .bmc-band { position: absolute; left: 0; right: 0; top: 42%; height: 24%; background: linear-gradient(#232325, #1b1b1c); border-top: 1px solid rgba(255,255,255,.07); border-bottom: 1px solid rgba(255,255,255,.07); z-index: 1; }
+  .bmc-band svg { width: 100%; height: 100%; display: block; }
+  .bmc-mid { margin-top: auto; position: relative; z-index: 2; display: flex; justify-content: space-between; align-items: flex-end; }
+  .bmc-mid .lab { font-size: 12px; opacity: .8; }
+  .bmc-mid .n { font-size: 24px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
+  .bmc-mid .dig { font-size: 13px; letter-spacing: .12em; opacity: .85; margin-top: 2px; }
+  .bmc-visa { text-align: end; line-height: 1; }
+  .bmc-visa b { display: block; font-size: 28px; font-weight: 800; font-style: italic; letter-spacing: -.02em; }
+  .bmc-visa span { font-size: 11px; font-style: italic; opacity: .9; }
+  /* summary box, like the bank app */
+  .sum { padding: var(--sp-5) var(--sp-5) var(--sp-4); border-radius: 20px; }
+  .sum-top { display: flex; align-items: center; gap: var(--sp-4); }
+  .gauge { position: relative; width: 104px; height: 104px; flex: 0 0 104px; }
+  .gauge svg { width: 100%; height: 100%; transform: rotate(135deg); }
+  .gauge .bg { stroke: var(--line); }
+  .gauge .fg { stroke: var(--bm-green); stroke-dasharray: 0 999; transition: stroke-dasharray 1s cubic-bezier(.2,.8,.2,1); }
+  .gauge b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+  .gauge b small { font-size: 13px; font-weight: 600; color: var(--muted); margin-inline-start: 1px; }
+  .sum-h { font-size: var(--fs-md); font-weight: var(--fw-b); }
+  .sum-c { font-size: var(--fs-sm); color: var(--muted); margin-top: 6px; }
+  .sum-n { font-size: 30px; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+  .sum-hint { font-size: var(--fs-xs); color: var(--muted); margin-top: 2px; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; border-top: var(--hair) solid var(--line); border-bottom: var(--hair) solid var(--line); margin: var(--sp-4) 0 0; padding: var(--sp-3) 0; }
+  .cols > div + div { border-inline-start: var(--hair) solid var(--line); padding-inline-start: var(--sp-4); }
+  .cols span { display: block; font-size: var(--fs-sm); color: var(--muted); }
+  .cols b { font-size: var(--fs-lg); font-weight: var(--fw-x); }
+  .cols b small, .due b small { font-size: var(--fs-sm); font-weight: var(--fw-m); color: var(--muted); margin-inline-end: 4px; }
+  .due { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding-top: var(--sp-4); }
+  .due .h { font-weight: var(--fw-b); font-size: var(--fs-md); }
+  .due b { display: block; font-size: var(--fs-2xl); font-weight: var(--fw-x); margin-top: 4px; }
+  .due .when { font-size: var(--fs-sm); color: var(--muted); }
+  .pill { background: var(--bm-red); color: #fff; border-radius: 14px; padding: 12px 18px; font-weight: var(--fw-b); font-size: var(--fs-md); flex: 0 0 auto; box-shadow: 0 8px 18px rgba(201,74,85,.28); }
+  /* round buttons */
+  .rb { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-2); margin: var(--sp-5) 0 var(--sp-2); text-align: center; }
+  .rb button { background: transparent; color: var(--text); padding: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: var(--fs-sm); font-weight: var(--fw-m); }
+  .rb .o { width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; background: var(--line); color: var(--text); }
+  .rb .o svg { width: 24px; height: 24px; }
+  /* activity sheet with date pills */
+  .acts { border-radius: 24px 24px 20px 20px; padding-top: var(--sp-3); }
+  .grab { width: 44px; height: 4px; border-radius: 4px; background: var(--line); margin: 0 auto var(--sp-3); }
+  .acts h3 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-x); color: var(--text); letter-spacing: .02em; text-transform: uppercase; }
+  .acts .sub { color: var(--muted); font-size: var(--fs-sm); margin: 2px 0 var(--sp-2); }
+  .dp { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-4) 0 var(--sp-1); }
+  .dp::before, .dp::after { content: ""; flex: 1; height: var(--hair); background: var(--line); }
+  .dp span { border: 1.5px solid color-mix(in srgb, var(--bm-red) 35%, transparent); color: var(--bm-red); border-radius: var(--r-pill); padding: 3px 12px; font-size: var(--fs-xs); font-weight: var(--fw-b); letter-spacing: .04em; }
+  .tr { display: flex; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) 2px; }
+  .tr .l { color: var(--muted); font-size: var(--fs-md); }
+  .tr .l small { display: block; font-size: var(--fs-xs); }
+  .tr b { white-space: nowrap; font-weight: var(--fw-b); }
+  .tr b.in { color: var(--bm-green); }
+  /* pay sheet demo */
+  .pv-sheet-wrap { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.4); display: flex; align-items: flex-end; justify-content: center; }
+  .pv-sheet-wrap[hidden] { display: none; }
+  .pv-sheet { width: 100%; max-width: var(--app-max); background: var(--card); color: var(--text); border-radius: 24px 24px 0 0; padding: var(--sp-4) var(--sp-5) calc(var(--sp-5) + var(--safe-b)); animation: up .28s cubic-bezier(.2,.8,.2,1); }
+  @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+  .pv-sheet h2 { margin: 0 0 var(--sp-2); font-size: var(--fs-xl); }
+  .pv-sheet textarea { width: 100%; min-height: 96px; border-radius: var(--r-md); border: var(--hair) solid var(--line); background: var(--bg); color: var(--text); padding: var(--sp-3); font: inherit; font-size: var(--fs-md); direction: auto; }
+  .pv-sheet .btns { display: flex; gap: var(--sp-2); margin-top: var(--sp-2); }
+  .pv-sheet .btns button { flex: 1; }
+  .pv-found { margin-top: var(--sp-3); border-radius: var(--r-md); background: color-mix(in srgb, var(--bm-green) 12%, transparent); padding: var(--sp-3); font-size: var(--fs-md); }
+  .pv-found[hidden] { display: none; }
+  .pv-found b { display: block; font-size: var(--fs-lg); }
+  .pv-sheet .pill { width: 100%; margin-top: var(--sp-3); }
+  .rise { animation: rise .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
+  @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
 </style>
 </head>
 <body>
 <div class="pv-bar">
   <div class="row">
-    <h1>Card page looks</h1>
+    <p class="pv-note">Card page preview · made-up numbers, nothing touches your data</p>
     <div class="seg pv-theme"><button data-theme-pick="light">Light</button><button data-theme-pick="dark">Dark</button></div>
   </div>
-  <div class="seg" style="margin-top:var(--sp-2)"><button data-opt="1" class="on">Look A</button><button data-opt="2">Look B</button><button data-opt="3">Look C</button></div>
-  <p class="pv-note">Made-up numbers. Nothing here touches your data.</p>
 </div>
 <main>
-
-<!-- ============ LOOK A: like Home ============ -->
-<section class="opt" data-opt="1">
-  <p class="order">Like Home: this month's statement → two boxes → instalments → next months.</p>
   <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
-  <section class="hero rise" style="--i:0">
-    <div class="hero-top"><span>December statement</span><span class="muted small">Pay by 1 Jan</span></div>
-    <div class="hero-n"><bdi class="n">7,970.40</bdi> <span class="hero-c">EGP</span></div>
-    <div class="mbar"><i style="--p:.58"></i></div>
-    <div class="htl"><span>1 Dec</span><span>Closes 31 Dec · 13 days left</span></div>
-    <button class="hero-pay"><span data-i="check"></span>&nbsp;I paid the card</button>
-    <div class="hero-sub">Purchases 3,120.40 · Instalments 4,850.00</div>
-  </section>
-  <div class="tiles rise" style="--i:1">
-    <div class="tile"><div class="tile-top"><span class="tile-ic" data-i="card"></span><span>Owed</span></div><div class="tile-n"><bdi>21,300</bdi> <span class="hero-c">EGP</span></div><div class="tile-sub">Available 38,700 of 60,000</div></div>
-    <div class="tile"><div class="tile-top"><span class="tile-ic" data-i="inst"></span><span>Instalments</span></div><div class="tile-n"><bdi>4,850</bdi> <span class="hero-c">EGP</span></div><div class="tile-sub">A month · 38,500 left</div></div>
-  </div>
-  <div class="sec-head"><h2>Instalments</h2><button class="btn-ghost"><span data-i="plus"></span>&nbsp;New</button></div>
-  <div class="card list cl"><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Fridge</b><span>2 left · ends Feb 2027</span></div><div class="am">900.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Phone</b><span>4 left · ends Apr 2027</span></div><div class="am">1,450.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Course</b><span>4 left · ends Apr 2027</span></div><div class="am">600.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Laptop</b><span>15 left · ends Mar 2028</span></div><div class="am">1,900.00</div></div></div>
-  <div class="sec-head"><h2>Next months</h2><span class="muted">Instalments only</span></div>
-  <div class="card"><div class="months">
-      <div><b>4,850</b><i style="height:80px"></i>Jan</div><div><b>4,850</b><i style="height:80px"></i>Feb</div><div><b>3,950</b><i style="height:65px"></i>Mar</div>
-      <div><b>3,950</b><i style="height:65px"></i>Apr</div><div><b>1,900</b><i style="height:31px"></i>May</div><div><b>1,900</b><i style="height:31px"></i>Jun</div>
-    </div></div>
-  <details class="how"><summary>How the card is counted</summary>
-    <p>A purchase counts as spending on the day you buy.</p>
-    <p>Paying the card moves money between your accounts, so it is not spending.</p>
-    <p>Purchases in the last 2 or 3 days of a month can land on next month's statement.</p>
-  </details>
-</section>
 
-<!-- ============ LOOK B: timeline on the dark card ============ -->
-<section class="opt" data-opt="2" hidden>
-  <p class="order">The month's steps on the dark card → your card → instalments ending soon first.</p>
-  <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
-  <section class="hero rise" style="--i:0">
-    <div class="hero-top"><span>December statement</span><span class="tag">13 days left</span></div>
-    <div class="hsteps" style="--p:.58"><div><i class="on"></i><b>1 Dec</b><span>Starts</span></div><div><i></i><b>31 Dec</b><span>Closes</span></div><div><i></i><b>1 Jan</b><span>You pay</span></div></div>
-    <div class="small muted" style="margin-top:var(--sp-3)">On this statement so far</div>
-    <div class="hero-n" style="margin-top:2px"><bdi class="n">7,970.40</bdi> <span class="hero-c">EGP</span></div>
-    <div class="hero-sub">Purchases 3,120.40 · Instalments 4,850.00</div>
-    <button class="hero-pay"><span data-i="check"></span>&nbsp;I paid the card</button>
-  </section>
-  <div class="sec-head"><h2>Your card</h2></div>
-  <div class="wcard wc-card big rise" style="--i:1;height:178px">
-    <div class="wc-top"><span class="wc-name">Visa Platinum</span><span class="wc-mark"><span class="ac-logo"><img class="blogo" src="../icons/logos/bm.png" alt="BM"></span></span></div>
-    <div><div class="small" style="opacity:.8">Owed</div><div class="wc-bal"><bdi class="n">21,300.00</bdi> <span class="hero-c">EGP</span></div></div>
-    <div><div class="ubar"><i style="width:35.5%"></i></div>
-    <div class="wc-meta" style="margin-top:6px"><span>Available 38,700 of 60,000</span><span class="ac-num">•••• 0000</span></div></div>
+  <div class="bmc rise" style="--i:0">
+    <div class="bmc-top">
+      <div class="bmc-brand"><img src="../icons/logos/bm.png" alt=""><span><b>بنك مصر</b><i>Banque Misr</i></span></div>
+      <div class="bmc-kind">Credit</div>
+    </div>
+    <div class="bmc-band"><svg viewBox="0 0 340 70" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="#fff" stroke="#fff" opacity=".07"><rect x="8" y="14" width="10" height="46" rx="2"/><circle cx="56" cy="22" r="7" fill="none" stroke-width="4"/><rect x="54" y="28" width="4" height="32"/><rect x="47" y="32" width="18" height="4"/><path d="M80 60 Q92 8 104 60Z"/><rect x="116" y="40" width="24" height="20" rx="3"/><rect x="126" y="18" width="4" height="22"/><path d="M152 60 L164 16 L176 60Z"/><ellipse cx="200" cy="38" rx="13" ry="8" fill="none" stroke-width="4"/><circle cx="200" cy="38" r="3"/><rect x="224" y="10" width="6" height="50"/><rect x="234" y="20" width="6" height="40"/><rect x="260" y="14" width="10" height="46" rx="2"/><circle cx="308" cy="22" r="7" fill="none" stroke-width="4"/><rect x="306" y="28" width="4" height="32"/><rect x="299" y="32" width="18" height="4"/></g></svg></div>
+    <div class="bmc-mid">
+      <div><div class="lab">Available</div><div class="n">EGP <bdi class="cu" data-to="38699.60">38,699.60</bdi></div><div class="dig">•••• 1234</div></div>
+      <div class="bmc-visa"><b>VISA</b><span>Platinum</span></div>
+    </div>
   </div>
-  <div class="sec-head"><h2>Instalments</h2><span class="muted">4,850 a month</span></div>
-  <div class="card list cl"><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Fridge</b><span>Ends Feb 2027</span></div><span class="left-tag soon">2 left</span><div class="am">900.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Phone</b><span>Ends Apr 2027</span></div><span class="left-tag">4 left</span><div class="am">1,450.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Course</b><span>Ends Apr 2027</span></div><span class="left-tag">4 left</span><div class="am">600.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Laptop</b><span>Ends Mar 2028</span></div><span class="left-tag">15 left</span><div class="am">1,900.00</div></div></div>
-  <div class="mline">Next months: <b>Jan 4,850</b> · <b>Feb 4,850</b> · <b>Mar 3,950</b> · <b>Apr 3,950</b> · <b>May 1,900</b></div>
-  <button class="btn-block" style="width:100%;margin-top:var(--sp-3)"><span data-i="plus"></span>&nbsp;New instalment purchase</button>
-  <details class="how"><summary>How the card is counted</summary>
-    <p>A purchase counts as spending on the day you buy.</p>
-    <p>Paying the card moves money between your accounts, so it is not spending.</p>
-    <p>Purchases in the last 2 or 3 days of a month can land on next month's statement.</p>
-  </details>
-</section>
 
-<!-- ============ LOOK C: calmest ============ -->
-<section class="opt" data-opt="3" hidden>
-  <p class="order">The fewest parts: the statement → one list with the card numbers → instalments.</p>
-  <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
-  <section class="hero rise" style="--i:0">
-    <div class="hero-top"><span>December statement</span><span class="muted small">Pay by 1 Jan</span></div>
-    <div class="hero-n"><bdi class="n">7,970.40</bdi> <span class="hero-c">EGP</span></div>
-    <div class="mbar"><i style="--p:.58"></i></div>
-    <div class="htl"><span>1 Dec</span><span>Closes 31 Dec · 13 days left</span></div>
-    <button class="hero-pay"><span data-i="check"></span>&nbsp;I paid the card</button>
-    <div class="hero-sub">Purchases 3,120.40 · Instalments 4,850.00</div>
+  <section class="card sum rise" style="--i:1">
+    <div class="sum-top">
+      <div class="gauge"><svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="42" fill="none" stroke-width="8" stroke-linecap="round" stroke-dasharray="197.9 999"/><circle class="fg" cx="50" cy="50" r="42" fill="none" stroke-width="8" stroke-linecap="round" data-p=".355"/></svg><b>36<small>%</small></b></div>
+      <div>
+        <div class="sum-h">Total card debt</div>
+        <div class="sum-c">EGP</div>
+        <div class="sum-n"><bdi class="cu" data-to="21300.40">21,300.40</bdi></div>
+        <div class="sum-hint">Includes instalments still to come</div>
+      </div>
+    </div>
+    <div class="cols">
+      <div><span>Purchases this month</span><b><small>EGP</small><bdi class="cu" data-to="3120.40">3,120.40</bdi></b></div>
+      <div><span>Instalments this month</span><b><small>EGP</small><bdi class="cu" data-to="4850">4,850</bdi></b></div>
+    </div>
+    <div class="due">
+      <div><div class="h">Due this month</div><b><small>EGP</small><bdi class="cu" data-to="7970.40">7,970.40</bdi></b><div class="when">Pay by 1 Jan 2027</div></div>
+      <button class="pill" data-pay>I paid the card</button>
+    </div>
   </section>
-  <div class="card list cl rise" style="--i:1;margin-top:var(--sp-3)">
-    <div class="item"><div class="ic" style="--c:#dc2626;--tint:rgba(220,38,38,.12)" data-i="card"></div><div class="tx"><b>Owed on the card</b><span>All of it, instalments too</span></div><div class="am">21,300.00</div></div>
-    <div class="item"><div class="ic" style="--c:#16a34a;--tint:rgba(22,163,74,.13)" data-i="wallet"></div><div class="tx"><b>Available</b><span>Limit 60,000</span><div class="bar"><i style="width:64.5%"></i></div></div><div class="am">38,700.00</div></div>
-    <div class="item"><div class="ic" data-i="calendar"></div><div class="tx"><b>Instalments a month</b><span>38,500 left · last in Mar 2028</span></div><div class="am">4,850.00</div></div>
+
+  <div class="rb rise" style="--i:2">
+    <button><span class="o" data-i="inst"></span>Instalments</button>
+    <button><span class="o" data-i="plus"></span>New<br>instalment</button>
+    <button><span class="o" data-i="sliders"></span>Card<br>settings</button>
   </div>
-  <div class="sec-head"><h2>Instalments</h2><button class="btn-ghost"><span data-i="plus"></span>&nbsp;New</button></div>
-  <div class="card list cl"><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Fridge</b><span>2 left · ends Feb 2027</span></div><div class="am">900.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Phone</b><span>4 left · ends Apr 2027</span></div><div class="am">1,450.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Course</b><span>4 left · ends Apr 2027</span></div><div class="am">600.00</div></div><div class="item"><div class="ic" data-i="inst"></div><div class="tx"><b>Laptop</b><span>15 left · ends Mar 2028</span></div><div class="am">1,900.00</div></div></div>
-  <details class="card sec rise" style="--i:3"><summary><h2>Next 6 months</h2></summary><div class="months">
-      <div><b>4,850</b><i style="height:80px"></i>Jan</div><div><b>4,850</b><i style="height:80px"></i>Feb</div><div><b>3,950</b><i style="height:65px"></i>Mar</div>
-      <div><b>3,950</b><i style="height:65px"></i>Apr</div><div><b>1,900</b><i style="height:31px"></i>May</div><div><b>1,900</b><i style="height:31px"></i>Jun</div>
-    </div></details>
-  <details class="how"><summary>How the card is counted</summary>
-    <p>A purchase counts as spending on the day you buy.</p>
-    <p>Paying the card moves money between your accounts, so it is not spending.</p>
-    <p>Purchases in the last 2 or 3 days of a month can land on next month's statement.</p>
-  </details>
-</section>
+
+  <section class="card acts rise" style="--i:3">
+    <div class="grab"></div>
+    <h3>Card activity</h3>
+    <div class="sub">This month</div>
+    <div class="dp"><span>17 DEC 2026</span></div>
+    <div class="tr"><div class="l">Purchase · Coffee shop<small>Food</small></div><b>EGP −145.00</b></div>
+    <div class="dp"><span>14 DEC 2026</span></div>
+    <div class="tr"><div class="l">Purchase · Supermarket<small>Groceries</small></div><b>EGP −1,210.40</b></div>
+    <div class="tr"><div class="l">Refund · Clothes shop<small>Shopping</small></div><b class="in">EGP +300.00</b></div>
+    <div class="dp"><span>2 DEC 2026</span></div>
+    <div class="tr"><div class="l">Card payment · from Salary account<small>Not spending</small></div><b class="in">EGP +6,880.00</b></div>
+  </section>
 </main>
+
+<div class="pv-sheet-wrap" hidden>
+  <div class="pv-sheet">
+    <h2>Pay the card</h2>
+    <p class="muted small" style="margin:0 0 var(--sp-2)">Paste the message from the bank you sent the money from.</p>
+    <textarea id="pvSms" placeholder="Paste the bank message here"></textarea>
+    <div class="btns"><button data-try>Try a sample message</button><button data-read>Read the message</button></div>
+    <div class="pv-found" hidden><span class="muted small">From Salary account · 18 Dec 2026</span><b>EGP 7,970.40</b><span class="small">Recorded as a transfer to the card, not spending.</span></div>
+    <button class="pill" data-close>Confirm payment</button>
+    <button class="btn-ghost btn-block" data-close style="justify-content:center">Cancel</button>
+  </div>
+</div>
 <script src="../icons.js"></script>
 <script>
-  // icons, theme and look switch; this page saves only its light/dark choice
+  // icons, theme, count-up and the pay sheet demo; this page saves only its light/dark choice
   document.querySelectorAll('[data-i]').forEach(function (el) {
     el.innerHTML = '<svg class="i sm" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[el.dataset.i] || '') + '</svg>' + el.innerHTML;
   });
@@ -205,13 +206,22 @@
   }
   theme(document.documentElement.dataset.theme);
   document.querySelectorAll('[data-theme-pick]').forEach(function (b) { b.onclick = function () { theme(b.dataset.themePick); }; });
-  document.querySelectorAll('button[data-opt]').forEach(function (b) {
-    b.onclick = function () {
-      document.querySelectorAll('button[data-opt]').forEach(function (x) { x.classList.toggle('on', x === b); });
-      document.querySelectorAll('section.opt').forEach(function (s) { s.hidden = s.dataset.opt !== b.dataset.opt; });
-      window.scrollTo(0, 0);
-    };
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var fmt = function (v, dec) { return v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec }); };
+  document.querySelectorAll('.cu').forEach(function (el) {
+    var to = +el.dataset.to, dec = /\./.test(el.dataset.to) ? 2 : 0;
+    if (still) return; var t0 = null;
+    function step(ts) { t0 = t0 || ts; var k = Math.min(1, (ts - t0) / 900), e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(to * e, dec); if (k < 1) requestAnimationFrame(step); }
+    requestAnimationFrame(step);
   });
+  var fg = document.querySelector('.gauge .fg');
+  setTimeout(function () { fg.style.strokeDasharray = (197.9 * +fg.dataset.p).toFixed(1) + ' 999'; }, still ? 0 : 150);
+  var wrap = document.querySelector('.pv-sheet-wrap'), sms = document.getElementById('pvSms'), found = document.querySelector('.pv-found');
+  document.querySelector('[data-pay]').onclick = function () { sms.value = ''; found.hidden = true; wrap.hidden = false; };
+  document.querySelectorAll('[data-close]').forEach(function (b) { b.onclick = function () { wrap.hidden = true; }; });
+  wrap.onclick = function (e) { if (e.target === wrap) wrap.hidden = true; };
+  document.querySelector('[data-try]').onclick = function () { sms.value = 'Sample: EGP 7,970.40 was sent from your account 0000 to your credit card on 18/12/2026'; found.hidden = false; };
+  document.querySelector('[data-read]').onclick = function () { found.hidden = !sms.value.trim(); };
 </script>
 </body>
 </html>
