@@ -56,8 +56,22 @@ jobs:
             fi
             sub="$name"
           fi
-          # the account's own address (made by Cloudflare) can hold personal words: keep it out of the public log
-          case "$sub" in masarefy-*) ;; *) echo "::add-mask::$sub" ;; esac
+          # the account's own address (made by Cloudflare) can hold personal words: keep it out of the public log,
+          # and swap it once for a neutral one (the owner said yes); nothing else on this account uses it
+          case "$sub" in
+            masarefy-*) ;;
+            *)
+              echo "::add-mask::$sub"
+              name="masarefy-$(openssl rand -hex 3)"
+              r=$(api -X PUT "https://api.cloudflare.com/client/v4/accounts/$acc/workers/subdomain" --data "{\"subdomain\":\"$name\"}")
+              if [ "$(echo "$r" | jq -r '.success')" != "true" ]; then
+                c3=$(echo "$r" | jq -r '[.errors[]? | "\(.code) \(.message)"] | join("; ")' | sed "s/$sub/***/g")
+                echo "::error title=subdomain::Could not change the workers.dev address to a neutral one: $c3"; exit 1
+              fi
+              echo "::notice title=subdomain::workers.dev address changed to $name"
+              sub="$name"
+              ;;
+          esac
           echo "SUBDOMAIN=$sub" >> "$GITHUB_ENV"
           export CLOUDFLARE_API_TOKEN="$tok" CLOUDFLARE_ACCOUNT_ID="$acc"
           if ! npx --yes wrangler@4 deploy 2>&1 | tee /tmp/deploy.log; then
