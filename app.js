@@ -16,7 +16,7 @@
   let pendingQuick = null; // quick entry waiting for a category or account
   let draft = null;        // entry sheet state
   let toastTimer = null;
-  let lastView = null;
+  let lastView = null, lastMonth = null;
   const openSecs = new Set(); // collapsible sections the user opened (kept across re-renders)
 
   // ---------- language ----------
@@ -207,6 +207,17 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     toastTimer = setTimeout(() => { el.hidden = true; }, ms || (extra ? 8000 : actionLabel ? 6000 : 3000));
   }
   function done(msg, actionLabel, onAction, extra) { toast(msg, actionLabel, onAction, null, true, extra); }
+  // a money entry was saved: a big green check pops in the middle for a moment, then the toast stays with Undo
+  let burstTimer = null;
+  function savedBurst() {
+    if (reduceMotion()) return;
+    let b = $('#burst');
+    if (!b) { b = document.createElement('div'); b.id = 'burst'; b.className = 'burst'; b.setAttribute('aria-hidden', 'true'); document.body.appendChild(b); }
+    b.innerHTML = '<span><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>';
+    b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
+    clearTimeout(burstTimer); burstTimer = setTimeout(() => { b.classList.remove('show'); b.innerHTML = ''; }, 900);
+  }
+  function saved(msg, actionLabel, onAction, extra) { savedBurst(); done(msg, actionLabel, onAction, extra); }
 
   // ---------- confirm dialog ----------
   function ask(msg, okLabel, cancelLabel) {
@@ -345,7 +356,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const titles = { home: L('مصاريفي', 'Masarefy'), txs: L('الحركات', 'Activity'), report: L('تقرير الشهر', 'Monthly report'), card: L('الكارت', 'Credit card'), settings: L('الإعدادات', 'Settings'), pay: L('مدفوعات الشهر', 'This month\'s payments'), owed: L('فلوس هترجعلي', 'Money coming back') };
     $('#title').textContent = titles[view];
     const v = $('#view');
-    const changed = view !== lastView; lastView = view;
+    const changed = view !== lastView || (view === 'report' && month !== lastMonth); lastView = view; lastMonth = month;
     if (view === 'home') v.innerHTML = homeHTML();
     else if (view === 'txs') v.innerHTML = txsHTML();
     else if (view === 'report') v.innerHTML = reportHTML();
@@ -353,9 +364,13 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     else if (view === 'pay') v.innerHTML = payHTML();
     else if (view === 'owed') v.innerHTML = owedHTML();
     else v.innerHTML = settingsHTML();
+    // a new page fades in and its charts grow, only when the page (or the report's month) changes, not on every refresh
+    v.classList.remove('vin');
+    if (changed && !reduceMotion()) { void v.offsetWidth; v.classList.add('vin'); }
     if (changed) stagger(v);
     if (view === 'home') afterHome(v);
     else if (view === 'card') afterCard(v);
+    else if (view === 'report') runCounts(v);
   }
   // cards come in one after another when a page opens
   function stagger(v) {
@@ -726,7 +741,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const r = C.monthReport(S, month, t);
     const card = C.cardInfo(S, 'card', t);
     let h = monthNav();
-    h += '<div class="card hero" style="padding:16px"><div class="muted">' + L('إجمالي المصروف', 'Total spent') + '</div><div class="hero-n">' + money(r.total) + ' <span class="hero-c">' + cu() + '</span></div></div>';
+    h += '<div class="card hero" style="padding:16px"><div class="muted">' + L('إجمالي المصروف', 'Total spent') + '</div><div class="hero-n">' + countN(r.total, 'rtot') + ' <span class="hero-c">' + cu() + '</span></div></div>';
     h += '<div class="card"><div class="kv"><span>' + L('المرتب اللي نزل', 'Salary received') + '</span><b>' + cur(r.salary) + '</b>' + (r.otherIncome ? '<span>' + L('فلوس تانية واصلة', 'Other money received') + '</span><b>' + cur(r.otherIncome) + '</b>' : '') +
       '<span>' + L('الشهر اللي فات', 'Last month') + '</span><b>' + cur(r.prevTotal) + '</b></div>' + bigChangeHTML(C.biggestChange(S, month, t)) + '</div>';
     if (month === C.ymOf(t)) {
@@ -743,8 +758,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     } else h += '<div class="card empty">' + L('مفيش مصاريف في الشهر ده.', 'No spending this month.') + '</div>';
     h += trendHTML();
     const ft = r.total > 0 ? Math.round(r.fixedTotal / r.total * 100) : 0;
-    h += '<div class="card"><h2>' + L('الثابت والمتغير', 'Fixed vs variable') + '</h2><div class="row"><span>' + L('ثابت', 'Fixed') + '</span><b>' + cur(r.fixedTotal) + '</b></div><div class="bar"><i style="width:' + ft + '%"></i></div>' +
-      '<div class="row" style="margin-top:8px"><span>' + L('متغير', 'Variable') + '</span><b>' + cur(r.variableTotal) + '</b></div><div class="bar amber"><i style="width:' + (r.total > 0 ? 100 - ft : 0) + '%"></i></div></div>';
+    h += '<div class="card"><h2>' + L('الثابت والمتغير', 'Fixed vs variable') + '</h2><div class="row"><span>' + L('ثابت', 'Fixed') + '</span><b>' + countN(r.fixedTotal, 'rfix') + ' <span class="small muted">' + cu() + '</span></b></div><div class="bar"><i style="width:' + ft + '%"></i></div>' +
+      '<div class="row" style="margin-top:8px"><span>' + L('متغير', 'Variable') + '</span><b>' + countN(r.variableTotal, 'rvar') + ' <span class="small muted">' + cu() + '</span></b></div><div class="bar amber"><i style="width:' + (r.total > 0 ? 100 - ft : 0) + '%"></i></div></div>';
     const cmp = r.byCat.filter(x => x.amount || x.prev);
     h += '<div class="card"><h2>' + L('مقارنة بالشهر اللي فات', 'Compared with last month') + '</h2>' + (cmp.length ? '<table><tr><th>' + L('البند', 'Category') + '</th><th class="num">' + L('الشهر ده', 'This month') + '</th><th class="num">' + L('الفرق', 'Change') + '</th></tr>' + cmp.map(x => {
       const d = Math.round((x.amount - x.prev) * 100) / 100;
@@ -996,7 +1011,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     save(); pendingQuick = null;
     const msg = (tx.type === 'refund' ? L('مرتجع ', 'Refund ') : '') + (p.label || catName(cat(p.cat))) + ' ' + fmt(p.amount) + feeMsg + L(' على ', ' on ') + catName(cat(p.cat)) + (tx.sub ? SEP() + subName(tx.sub) : '') + L(' من ', ' from ') + accName(tx.accountId);
     closeQuickSheet(); render();
-    done(msg, L('تراجع', 'Undo'), () => { removeTx(tx.id); S.words = JSON.parse(wordsBefore); save(); render(); }, { label: L('ضيف المتجر', 'Add merchant'), fn: () => openQuickMerchant(tx.id) });
+    saved(msg, L('تراجع', 'Undo'), () => { removeTx(tx.id); S.words = JSON.parse(wordsBefore); save(); render(); }, { label: L('ضيف المتجر', 'Add merchant'), fn: () => openQuickMerchant(tx.id) });
   }
   // the merchant of a quick expense, added after saving (same transaction)
   function openQuickMerchant(id) {
@@ -1022,14 +1037,14 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   function saveQuickIncome(p, accId) {
     const tx = addTx({ type: 'income', incomeKind: p.type === 'salary' ? 'salary' : 'other', amount: p.amount, accountId: accId, merchant: p.type === 'salary' ? '' : (p.label || ''), note: p.label || '', date: nowKey(), source: 'quick' });
     save(); pendingQuick = null; closeQuickSheet(); render();
-    done((p.type === 'salary' ? L('المرتب ', 'Salary ') : L('فلوس واصلة ', 'Money received ')) + fmt(p.amount) + L(' في ', ' in ') + accName(accId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
+    saved((p.type === 'salary' ? L('المرتب ', 'Salary ') : L('فلوس واصلة ', 'Money received ')) + fmt(p.amount) + L(' في ', ' in ') + accName(accId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
   }
   function doWithdraw(from, amount, fee) {
     const tx = addTx({ type: 'transfer', amount, accountId: from, toAccountId: 'cash', note: L('سحب كاش', 'Cash withdrawal'), date: nowKey(), source: 'quick' });
     if (fee > 0) addTx(C.makeFeeTx(tx, fee, from));
     if (acc(from) && acc(from).type === 'bank') S.settings.withdrawAccount = from;
     save(); pendingQuick = null; closeQuickSheet(); render();
-    done(L('سحبت ', 'Withdrew ') + fmt(amount) + L(' من ', ' from ') + accName(from) + L('. الكاش دلوقتي ', '. Cash is now ') + fmt(C.balances(S).cash), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
+    saved(L('سحبت ', 'Withdrew ') + fmt(amount) + L(' من ', ' from ') + accName(from) + L('. الكاش دلوقتي ', '. Cash is now ') + fmt(C.balances(S).cash), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
   }
 
   // ---------- quick buttons (worked out from the user's own history) ----------
@@ -1040,7 +1055,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const f = C.suggestFixed(S, tx); if (f) tx.fixedId = f;
     if (await skipPaidFixed(tx)) { closeSheet(); toast(L('تمام، متسجلتش', 'OK, not recorded')); return; }
     const feeMsg = addQuickTx(tx, b.merchant || b.note); save(); closeSheet(); render();
-    done((b.label || catName(cat(b.cat))) + ' ' + fmt(amount) + feeMsg + L(' على ', ' on ') + catName(cat(b.cat)) + L(' من ', ' from ') + accName(tx.accountId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
+    saved((b.label || catName(cat(b.cat))) + ' ' + fmt(amount) + feeMsg + L(' على ', ' on ') + catName(cat(b.cat)) + L(' من ', ' from ') + accName(tx.accountId), L('تراجع', 'Undo'), () => { removeTx(tx.id); save(); render(); });
   }
   function openQuickAmount(key) {
     const b = quickBtn(key); if (!b) return;
@@ -1299,7 +1314,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     keepPlace(place, [tx]);
     if (d.smsHash) S.smsLog[d.smsHash] = nowKey();
     save(); closeSheet(); render();
-    done((d.editingId ? L('اتعدلت', 'Updated') : L('رجع ', 'Back ') + fmt(tx.amount)) + (chk.closes ? L('، والبند اتقفل', ', item closed') : L('، والباقي ', ', left ') + fmt(chk.left)));
+    saved((d.editingId ? L('اتعدلت', 'Updated') : L('رجع ', 'Back ') + fmt(tx.amount)) + (chk.closes ? L('، والبند اتقفل', ', item closed') : L('، والباقي ', ', left ') + fmt(chk.left)));
   }
   function readEntry() {
     const d = draft; if (!d) return;
@@ -1403,7 +1418,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     save();
     const bc = d.balanceCheck;
     closeSheet(); render();
-    done((d.editingId ? L('اتعدلت', 'Updated') : L('اتسجلت', 'Saved')) + (feeAmt > 0 ? L(' + رسوم ', ' + fee ') + fmt(feeAmt) : ''));
+    saved((d.editingId ? L('اتعدلت', 'Updated') : L('اتسجلت', 'Saved')) + (feeAmt > 0 ? L(' + رسوم ', ' + fee ') + fmt(feeAmt) : ''));
     // the SMS "available balance" is checked only for a bank account, at the SMS time, and only if nothing later was recorded there
     const chkId = tx.type === 'transfer' && d.incoming ? tx.toAccountId : tx.accountId;
     const chkAcc = acc(chkId);
@@ -1517,7 +1532,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (m) S.smsLog[m.hash] = nowKey();
     S.settings.withdrawAccount = from;
     save(); closeSheet(); render();
-    done(L('اتسجل سداد الكارت ', 'Card payment recorded ') + fmt(amount) + L(' من ', ' from ') + accName(from) + (feeTx ? L(' ورسوم ', ' and a fee of ') + fmt(feeTx.amount) : ''), L('تراجع', 'Undo'), () => { removeTx(tx.id); if (m) delete S.smsLog[m.hash]; save(); render(); });
+    saved(L('اتسجل سداد الكارت ', 'Card payment recorded ') + fmt(amount) + L(' من ', ' from ') + accName(from) + (feeTx ? L(' ورسوم ', ' and a fee of ') + fmt(feeTx.amount) : ''), L('تراجع', 'Undo'), () => { removeTx(tx.id); if (m) delete S.smsLog[m.hash]; save(); render(); });
   }
 
   // ---------- instalments ----------
