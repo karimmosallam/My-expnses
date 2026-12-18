@@ -58,8 +58,11 @@
   .bmc-mid .n { font-size: 24px; font-weight: 800; letter-spacing: -.01em; line-height: 1.15; }
   .bmc-dig { font-size: 12px; letter-spacing: .12em; opacity: .8; margin-top: 4px; text-align: end; }
   .bmc-use { position: relative; z-index: 2; margin-top: 12px; }
-  .bmc-bar { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; }
-  .bmc-bar i { display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, var(--gold-2), var(--gold)); transition: width 1s cubic-bezier(.2,.8,.2,1); }
+  .bmc-bar { height: 8px; border-radius: 8px; background: rgba(255,255,255,.12); box-shadow: inset 0 1px 2px rgba(0,0,0,.45); }
+  .bmc-bar i { position: relative; display: block; height: 100%; width: 0; border-radius: inherit; background: linear-gradient(90deg, #b8862b, #e3b950 60%, #f6dc8e); box-shadow: 0 0 10px rgba(227,185,80,.55); transition: width 1s cubic-bezier(.2,.8,.2,1); }
+  .bmc-bar i::after { content: ""; position: absolute; right: -2px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #fff3cf; box-shadow: 0 0 0 3px rgba(227,185,80,.35); }
+  .bmc-bar i.hi { background: linear-gradient(90deg, #e3b950, #f08a3c 55%, #e5484d); box-shadow: 0 0 10px rgba(229,72,77,.5); }
+  .bmc-bar i.hi::after { background: #ffd9d9; box-shadow: 0 0 0 3px rgba(229,72,77,.35); }
   .bmc-use .row2 { display: flex; justify-content: space-between; font-size: 12px; opacity: .85; margin-top: 6px; font-weight: 500; }
   .bmc-visa { text-align: end; line-height: 1; }
   .bmc-visa b { display: block; font-size: 28px; font-weight: 800; font-style: italic; letter-spacing: -.02em; }
@@ -74,9 +77,14 @@
   .due-card .n { font-size: var(--fs-2xl); font-weight: var(--fw-x); letter-spacing: var(--track-tight); margin-top: 2px; }
   .due-card .when { font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-m); }
   .due-card .btn-main { flex: 0 0 auto; border-radius: var(--r-pill); }
-  .due-split { display: flex; height: 6px; border-radius: var(--r-pill); overflow: hidden; margin-top: var(--sp-3); background: var(--line); }
-  .due-split i:first-child { background: var(--accent); } .due-split i:last-child { background: var(--gold); }
-  [data-theme="dark"] .due-split i:first-child { background: #8f96e6; }
+  .due-split { display: flex; gap: 4px; height: 8px; margin-top: var(--sp-3); }
+  .due-split i { border-radius: var(--r-pill); }
+  .due-key { display: flex; gap: var(--sp-4); margin-top: 6px; font-size: var(--fs-xs); color: var(--muted); font-weight: var(--fw-m); }
+  .due-key span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-inline-end: 6px; background: var(--pc); }
+  :root { --pc: #4f58c9; --ic2: #d39b28; }
+  [data-theme="dark"] { --pc: #8f96e6; --ic2: #e3b950; }
+  .due-split i:first-child { background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 75%, #fff), var(--pc)); } .due-split i:last-child { background: linear-gradient(90deg, var(--ic2), color-mix(in srgb, var(--ic2) 70%, #fff)); }
+  .tile .tile-ic.pc { background: color-mix(in srgb, var(--pc) 16%, transparent); color: var(--pc); } .tile .tile-ic.ic2 { background: color-mix(in srgb, var(--ic2) 18%, transparent); color: var(--ic2); }
   .rise { animation: rise .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
   @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
   .pv-sheet-wrap[hidden], .pv-found[hidden] { display: none; }
@@ -110,8 +118,8 @@
   </div>
 
   <div class="tiles rise" style="--i:1">
-    <div class="tile"><div class="tile-top"><span class="tile-ic" data-i="card"></span><span>Purchases</span></div><div class="tile-n"><bdi class="cu" data-to="3120.40">3,120.40</bdi> <span class="hero-c">EGP</span></div><div class="tile-sub">This month</div></div>
-    <div class="tile"><div class="tile-top"><span class="tile-ic" data-i="inst"></span><span>Instalments</span></div><div class="tile-n"><bdi class="cu" data-to="4850">4,850</bdi> <span class="hero-c">EGP</span></div><div class="tile-sub">This month</div></div>
+    <div class="tile"><div class="tile-top"><span class="tile-ic pc" data-i="card"></span><span>Purchases</span></div><div class="tile-n"><bdi class="cu" data-to="3120.40">3,120.40</bdi> <span class="hero-c">EGP</span></div><div class="tile-sub">This month</div></div>
+    <div class="tile"><div class="tile-top"><span class="tile-ic ic2" data-i="inst"></span><span>Instalments</span></div><div class="tile-n"><bdi class="cu" data-to="4850">4,850</bdi> <span class="hero-c">EGP</span></div><div class="tile-sub">This month</div></div>
   </div>
 
   <section class="card rise" style="--i:2">
@@ -120,6 +128,7 @@
       <button class="btn-main" data-pay><span data-i="check"></span>&nbsp;I paid the card</button>
     </div>
     <div class="due-split"><i style="flex:3120.4"></i><i style="flex:4850"></i></div>
+    <div class="due-key"><span>Purchases 39%</span><span style="--pc:var(--ic2)">Instalments 61%</span></div>
   </section>
 
   <div class="sec-head"><h2>Instalments</h2><button class="btn-ghost"><span data-i="plus"></span>&nbsp;New</button></div>
@@ -174,6 +183,7 @@
     requestAnimationFrame(step);
   });
   var fg = document.querySelector('.bmc-bar i');
+  if (+fg.dataset.p >= 70) fg.classList.add('hi');
   setTimeout(function () { fg.style.width = fg.dataset.p + '%'; }, still ? 0 : 150);
   var wrap = document.querySelector('.pv-sheet-wrap'), sms = document.getElementById('pvSms'), found = document.querySelector('.pv-found');
   document.querySelector('[data-pay]').onclick = function () { sms.value = ''; found.hidden = true; wrap.hidden = false; };
