@@ -77,6 +77,18 @@
   details.how summary { color: var(--accent); font-weight: var(--fw-s); font-size: var(--fs-md); min-height: var(--tap); display: flex; align-items: center; }
   details.how p { font-size: var(--fs-sm); color: var(--muted); margin: var(--sp-1) 0; }
   .order { font-size: var(--fs-sm); color: var(--muted); margin: 0 2px var(--sp-2); }
+  .htl { display: flex; justify-content: space-between; margin-top: 6px; font-size: var(--fs-xs); opacity: .78; font-weight: var(--fw-m); }
+  .hsteps { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin: var(--sp-4) 0 0; text-align: center; font-size: var(--fs-sm); }
+  .hsteps::before { content: ""; position: absolute; top: 8px; left: 16.6%; right: 16.6%; height: 4px; border-radius: 4px; background: var(--hero-chip); }
+  .hsteps::after { content: ""; position: absolute; top: 8px; left: 16.6%; width: calc(33.4% * var(--p)); height: 4px; border-radius: 4px; background: linear-gradient(90deg, var(--gold), var(--gold-2)); }
+  .hsteps > div { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .hsteps i { width: 20px; height: 20px; border-radius: 50%; background: var(--hero-chip); border: 3px solid rgba(255,255,255,.35); }
+  .hsteps i.on { background: var(--gold); border-color: var(--gold-2); }
+  .hsteps b { font-size: var(--fs-md); } .hsteps span { font-size: var(--fs-xs); opacity: .78; }
+  .cl { padding-top: var(--sp-1); padding-bottom: var(--sp-1); }
+  .mline { font-size: var(--fs-sm); color: var(--muted); margin: var(--sp-3) 2px 0; line-height: 1.7; }
+  .mline b { color: var(--text); font-weight: var(--fw-s); white-space: nowrap; }
+  .tile-ic .i, .ic .i { width: 18px; height: 18px; }
 </style>
 </head>
 <body>
@@ -85,53 +97,64 @@
     <h1>Card page looks</h1>
     <div class="seg pv-theme"><button data-theme-pick="light">Light</button><button data-theme-pick="dark">Dark</button></div>
   </div>
-  <div class="seg" style="margin-top:var(--sp-2)"><button data-opt="1" class="on">Look 1</button><button data-opt="2">Look 2</button><button data-opt="3">Look 3</button></div>
+  <div class="seg" style="margin-top:var(--sp-2)"><button data-opt="1" class="on">Look A</button><button data-opt="2">Look B</button><button data-opt="3">Look C</button></div>
   <p class="pv-note">Made-up numbers. Nothing here touches your data.</p>
 </div>
 <main>
 
-<!-- ============ LOOK 1: payment first ============ -->
+<!-- ============ LOOK A: like Home ============ -->
 <section class="opt" data-opt="1">
-  <p class="order">Order: what to pay → what's in it → the card → instalments → next months.</p>
+  <p class="order">Like Home: this month's statement → two boxes → instalments → next months.</p>
   <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
   <section class="hero rise" style="--i:0">
-    <div class="hero-top"><span>To pay by 1 Jan</span><span class="tag">So far</span></div>
+    <div class="hero-top"><span>December statement</span><span class="muted small">Day 18 of 31</span></div>
     <div class="hero-n"><bdi class="n">7,970.40</bdi> <span class="hero-c">EGP</span></div>
-    <div class="hero-sub">Statement closes 31 Dec, in 13 days</div>
     <div class="mbar"><i style="--p:.58"></i></div>
+    <div class="htl"><span>1 Dec</span><span>Closes 31 Dec</span><span>You pay 1 Jan</span></div>
+    <button class="hero-pay"><span data-i="check"></span>&nbsp;I paid the card</button>
+    <div class="hero-sub">Purchases 3,120.40 · Instalments 4,850.00</div>
+  </section>
+  <div class="tiles rise" style="--i:1">
+    <div class="tile"><div class="tile-top"><span class="tile-ic" data-i="card"></span><span>Owed</span></div><div class="tile-n"><bdi>21,300</bdi> <span class="hero-c">EGP</span></div><div class="tile-sub">Available 38,700 of 60,000</div></div>
+    <div class="tile"><div class="tile-top"><span class="tile-ic" data-i="inst"></span><span>Instalments</span></div><div class="tile-n"><bdi>4,850</bdi> <span class="hero-c">EGP</span></div><div class="tile-sub">A month · 38,500 left</div></div>
+  </div>
+  <div class="sec-head"><h2>Instalments</h2><button class="btn-ghost"><span data-i="plus"></span>&nbsp;New</button></div>
+  <div class="card list cl"><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Fridge</b><span>2 left · ends feb 2027</span></div><div class="am">900.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Phone</b><span>4 left · ends apr 2027</span></div><div class="am">1,450.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Course</b><span>4 left · ends apr 2027</span></div><div class="am">600.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Laptop</b><span>15 left · ends mar 2028</span></div><div class="am">1,900.00</div></div></div>
+  <div class="sec-head"><h2>Next months</h2><span class="muted">Instalments only</span></div>
+  <div class="card"><div class="months">
+      <div><b>4,850</b><i style="height:80px"></i>Jan</div><div><b>4,850</b><i style="height:80px"></i>Feb</div><div><b>3,950</b><i style="height:65px"></i>Mar</div>
+      <div><b>3,950</b><i style="height:65px"></i>Apr</div><div><b>1,900</b><i style="height:31px"></i>May</div><div><b>1,900</b><i style="height:31px"></i>Jun</div>
+    </div></div>
+  <details class="how"><summary>How the card is counted</summary>
+    <p>A purchase counts as spending on the day you buy.</p>
+    <p>Paying the card moves money between your accounts, so it is not spending.</p>
+    <p>Purchases in the last 2 or 3 days of a month can land on next month's statement.</p>
+  </details>
+</section>
+
+<!-- ============ LOOK B: timeline on the dark card ============ -->
+<section class="opt" data-opt="2" hidden>
+  <p class="order">The month's steps on the dark card → your card → instalments ending soon first.</p>
+  <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
+  <section class="hero rise" style="--i:0">
+    <div class="hero-top"><span>December statement</span><span class="tag">13 days left</span></div>
+    <div class="hsteps" style="--p:.58"><div><i class="on"></i><b>1 Dec</b><span>Starts</span></div><div><i></i><b>31 Dec</b><span>Closes</span></div><div><i></i><b>1 Jan</b><span>You pay</span></div></div>
+    <div class="small muted" style="margin-top:var(--sp-3)">On this statement so far</div>
+    <div class="hero-n" style="margin-top:2px"><bdi class="n">7,970.40</bdi> <span class="hero-c">EGP</span></div>
+    <div class="hero-sub">Purchases 3,120.40 · Instalments 4,850.00</div>
     <button class="hero-pay"><span data-i="check"></span>&nbsp;I paid the card</button>
   </section>
-  <div class="card rise" style="--i:1">
-    <h2>What's in this payment</h2>
-    <div class="split"><i class="c-pur" style="width:39%"></i><i class="c-ins" style="width:61%"></i></div>
-    <div class="bd">
-      <span><i class="dot c-pur"></i>Purchases in December</span><b>3,120.40</b>
-      <span><i class="dot c-ins"></i>Instalments in December</span><b>4,850.00</b>
-      <span class="tot">Total to pay</span><b class="tot">7,970.40 <span class="small muted">EGP</span></b>
-    </div>
-  </div>
-  <div class="sec-head"><h2>The card</h2></div>
-  <div class="wcard wc-card big rise" style="--i:2">
+  <div class="sec-head"><h2>Your card</h2></div>
+  <div class="wcard wc-card big rise" style="--i:1;height:178px">
     <div class="wc-top"><span class="wc-name">Visa Platinum</span><span class="wc-mark"><span class="ac-logo"><img class="blogo" src="../icons/logos/bm.png" alt="BM"></span></span></div>
-    <div><div class="small" style="opacity:.8">Owed in total</div><div class="wc-bal"><bdi class="n">−21,300.00</bdi> <span class="hero-c">EGP</span></div></div>
+    <div><div class="small" style="opacity:.8">Owed</div><div class="wc-bal"><bdi class="n">21,300.00</bdi> <span class="hero-c">EGP</span></div></div>
     <div><div class="ubar"><i style="width:35.5%"></i></div>
     <div class="wc-meta" style="margin-top:6px"><span>Available 38,700 of 60,000</span><span class="ac-num">•••• 0000</span></div></div>
   </div>
   <div class="sec-head"><h2>Instalments</h2><span class="muted">4,850 a month</span></div>
-  <div class="card list" style="padding-top:var(--sp-1);padding-bottom:var(--sp-1)">
-    <div class="item"><div class="tx"><b>Phone</b><span>8 of 12 paid · ends Apr 2027</span><div class="bar"><i style="width:67%"></i></div></div><div class="am">1,450.00</div></div>
-    <div class="item"><div class="tx"><b>Laptop</b><span>3 of 18 paid · ends Mar 2028</span><div class="bar"><i style="width:17%"></i></div></div><div class="am">1,900.00</div></div>
-    <div class="item"><div class="tx"><b>Fridge</b><span>10 of 12 paid · ends Feb 2027</span><div class="bar"><i style="width:83%"></i></div></div><div class="am">900.00</div></div>
-    <div class="item"><div class="tx"><b>Course</b><span>2 of 6 paid · ends Apr 2027</span><div class="bar"><i style="width:33%"></i></div></div><div class="am">600.00</div></div>
-  </div>
-  <button class="btn-block" style="width:100%"><span data-i="plus"></span>&nbsp;New instalment purchase</button>
-  <div class="card">
-    <h2>Instalments in the next months</h2>
-    <div class="months">
-      <div><b>4,850</b><i style="height:80px"></i>Jan</div><div><b>4,850</b><i style="height:80px"></i>Feb</div><div><b>3,950</b><i style="height:65px"></i>Mar</div>
-      <div><b>3,950</b><i style="height:65px"></i>Apr</div><div><b>1,900</b><i style="height:31px"></i>May</div><div><b>1,900</b><i style="height:31px"></i>Jun</div>
-    </div>
-  </div>
+  <div class="card list cl"><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Fridge</b><span>Ends Feb 2027</span></div><span class="left-tag soon">2 left</span><div class="am">900.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Phone</b><span>Ends Apr 2027</span></div><span class="left-tag">4 left</span><div class="am">1,450.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Course</b><span>Ends Apr 2027</span></div><span class="left-tag">4 left</span><div class="am">600.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Laptop</b><span>Ends Mar 2028</span></div><span class="left-tag">15 left</span><div class="am">1,900.00</div></div></div>
+  <div class="mline">Next months: <b>Jan 4,850</b> · <b>Feb 4,850</b> · <b>Mar 3,950</b> · <b>Apr 3,950</b> · <b>May 1,900</b></div>
+  <button class="btn-block" style="width:100%;margin-top:var(--sp-3)"><span data-i="plus"></span>&nbsp;New instalment purchase</button>
   <details class="how"><summary>How the card is counted</summary>
     <p>A purchase counts as spending on the day you buy.</p>
     <p>Paying the card moves money between your accounts, so it is not spending.</p>
@@ -139,87 +162,29 @@
   </details>
 </section>
 
-<!-- ============ LOOK 2: card first ============ -->
-<section class="opt" data-opt="2" hidden>
-  <p class="order">Order: the card → next payment → what's in it → instalments → next months.</p>
-  <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
-  <div class="wcard wc-card big rise" style="--i:0;height:214px">
-    <div class="wc-top"><span class="wc-name">Visa Platinum</span><span class="wc-mark"><span class="ac-logo"><img class="blogo" src="../icons/logos/bm.png" alt="BM"></span></span></div>
-    <div class="chipnum small" style="opacity:.7">•••• •••• •••• 0000</div>
-    <div><div class="small" style="opacity:.8">Owed in total</div><div class="wc-bal"><bdi class="n">−21,300.00</bdi> <span class="hero-c">EGP</span></div></div>
-    <div><div class="ubar"><i style="width:35.5%"></i></div>
-    <div class="wc-meta" style="margin-top:6px"><span>Available 38,700</span><span>Limit 60,000</span></div></div>
-  </div>
-  <div class="two rise" style="--i:1;margin-top:var(--sp-3)">
-    <div class="stat main"><span class="muted">Next payment</span><b>7,970.40</b><div class="small">By 1 Jan · in 14 days</div><span class="tag">So far</span></div>
-    <div class="stat"><span class="muted">Instalments left</span><b>38,500</b><div class="small muted">Last one in Mar 2028</div></div>
-  </div>
-  <div class="btns"><button class="btn-main"><span data-i="check"></span>&nbsp;I paid the card</button><button><span data-i="plus"></span>&nbsp;New instalment</button></div>
-  <div class="card">
-    <div class="bd">
-      <span>Purchases in December</span><b>3,120.40</b>
-      <span>Instalments in December</span><b>4,850.00</b>
-      <span class="tot">Next payment</span><b class="tot">7,970.40 <span class="small muted">EGP</span></b>
-    </div>
-  </div>
-  <div class="sec-head"><h2>Instalments</h2><span class="muted">4 running · 38,500 left</span></div>
-  <div class="seg" style="margin-bottom:var(--sp-2)"><button class="on">Running (4)</button><button>Finished (3)</button></div>
-  <div class="card list" style="padding-top:var(--sp-1);padding-bottom:var(--sp-1)">
-    <div class="item"><span class="ic" data-i="inst"></span><div class="tx"><b>Laptop</b><span>15 left · ends Mar 2028</span></div><div class="am">1,900.00</div></div>
-    <div class="item"><span class="ic" data-i="inst"></span><div class="tx"><b>Phone</b><span>4 left · ends Apr 2027</span></div><div class="am">1,450.00</div></div>
-    <div class="item"><span class="ic" data-i="inst"></span><div class="tx"><b>Fridge</b><span>2 left · ends Feb 2027</span></div><div class="am">900.00</div></div>
-    <div class="item"><span class="ic" data-i="inst"></span><div class="tx"><b>Course</b><span>4 left · ends Apr 2027</span></div><div class="am">600.00</div></div>
-  </div>
-  <div class="card">
-    <h2>Instalments in the next months</h2>
-    <div class="kv">
-      <span class="muted">January 2027</span><b>4,850.00</b><span class="muted">February 2027</span><b>4,850.00</b><span class="muted">March 2027</span><b>3,950.00</b>
-      <span class="muted">April 2027</span><b>3,950.00</b><span class="muted">May 2027</span><b>1,900.00</b><span class="muted">June 2027</span><b>1,900.00</b>
-    </div>
-  </div>
-  <details class="how"><summary>How the card is counted</summary>
-    <p>A purchase counts as spending on the day you buy.</p>
-    <p>Paying the card moves money between your accounts, so it is not spending.</p>
-    <p>Purchases in the last 2 or 3 days of a month can land on next month's statement.</p>
-  </details>
-</section>
-
-<!-- ============ LOOK 3: the month as a timeline ============ -->
+<!-- ============ LOOK C: calmest ============ -->
 <section class="opt" data-opt="3" hidden>
-  <p class="order">Order: where you are in the month → the amount → the card → instalments ending soon → next months.</p>
+  <p class="order">The fewest parts: the statement → one list with the card numbers → instalments.</p>
   <div class="ttl"><button class="back" aria-label="Back" data-i="chevron"></button><h2>Credit card</h2></div>
-  <div class="card rise" style="--i:0">
-    <div class="row"><h2 style="margin:0">December statement</h2><span class="ac-logo"><img class="blogo" src="../icons/logos/bm.png" alt="BM"></span></div>
-    <div class="tl" style="--p:.58">
-      <div><i class="on"></i><b>1 Dec</b><span>Month starts</span></div>
-      <div><i></i><b>31 Dec</b><span>Statement closes</span></div>
-      <div><i></i><b>1 Jan</b><span>You pay</span></div>
-    </div>
-    <div class="muted small" style="text-align:center">Today is 18 Dec. 13 days until the statement closes.</div>
-    <div style="text-align:center;margin-top:var(--sp-4)"><div class="muted small">On this statement so far</div><div class="big"><bdi class="n">7,970.40</bdi> <span class="small muted">EGP</span></div></div>
-    <div class="pchips" style="justify-content:center"><span>Purchases 3,120.40</span><span>Instalments 4,850.00</span></div>
-    <button class="btn-main" style="width:100%;margin-top:var(--sp-4)"><span data-i="check"></span>&nbsp;I paid the card</button>
+  <section class="hero rise" style="--i:0">
+    <div class="hero-top"><span>December statement</span><span class="muted small">Day 18 of 31</span></div>
+    <div class="hero-n"><bdi class="n">7,970.40</bdi> <span class="hero-c">EGP</span></div>
+    <div class="mbar"><i style="--p:.58"></i></div>
+    <div class="htl"><span>1 Dec</span><span>Closes 31 Dec</span><span>You pay 1 Jan</span></div>
+    <button class="hero-pay"><span data-i="check"></span>&nbsp;I paid the card</button>
+    <div class="hero-sub">Purchases 3,120.40 · Instalments 4,850.00</div>
+  </section>
+  <div class="card list cl rise" style="--i:1;margin-top:var(--sp-3)">
+    <div class="item"><div class="ic" style="--c:#dc2626;--tint:rgba(220,38,38,.12)" data-i="card"></div><div class="tx"><b>Owed on the card</b><span>All of it, instalments too</span></div><div class="am">21,300.00</div></div>
+    <div class="item"><div class="ic" style="--c:#16a34a;--tint:rgba(22,163,74,.13)" data-i="wallet"></div><div class="tx"><b>Available</b><span>Limit 60,000</span><div class="bar"><i style="width:64.5%"></i></div></div><div class="am">38,700.00</div></div>
+    <div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="calendar"></div><div class="tx"><b>Instalments a month</b><span>38,500 left · last in Mar 2028</span></div><div class="am">4,850.00</div></div>
   </div>
-  <div class="three rise" style="--i:1">
-    <div class="stat"><span class="muted">Owed</span><b>21,300</b></div>
-    <div class="stat"><span class="muted">Available</span><b>38,700</b></div>
-    <div class="stat"><span class="muted">Limit</span><b>60,000</b></div>
-  </div>
-  <div class="sec-head"><h2>Instalments</h2><span class="muted">4,850 a month</span></div>
-  <div class="card list" style="padding-top:var(--sp-1);padding-bottom:var(--sp-1)">
-    <div class="item"><div class="tx"><b>Fridge</b><span>Ends Feb 2027</span></div><span class="left-tag soon">2 left</span><div class="am">900.00</div></div>
-    <div class="item"><div class="tx"><b>Phone</b><span>Ends Apr 2027</span></div><span class="left-tag">4 left</span><div class="am">1,450.00</div></div>
-    <div class="item"><div class="tx"><b>Course</b><span>Ends Apr 2027</span></div><span class="left-tag">4 left</span><div class="am">600.00</div></div>
-    <div class="item"><div class="tx"><b>Laptop</b><span>Ends Mar 2028</span></div><span class="left-tag">15 left</span><div class="am">1,900.00</div></div>
-  </div>
-  <button class="btn-block" style="width:100%"><span data-i="plus"></span>&nbsp;New instalment purchase</button>
-  <div class="card">
-    <h2>Instalments in the next months</h2>
-    <div class="months">
+  <div class="sec-head"><h2>Instalments</h2><button class="btn-ghost"><span data-i="plus"></span>&nbsp;New</button></div>
+  <div class="card list cl"><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Fridge</b><span>2 left · ends feb 2027</span></div><div class="am">900.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Phone</b><span>4 left · ends apr 2027</span></div><div class="am">1,450.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Course</b><span>4 left · ends apr 2027</span></div><div class="am">600.00</div></div><div class="item"><div class="ic" style="--c:#475569;--tint:rgba(71,85,105,.14)" data-i="inst"></div><div class="tx"><b>Laptop</b><span>15 left · ends mar 2028</span></div><div class="am">1,900.00</div></div></div>
+  <details class="card sec rise" style="--i:3"><summary><h2>Next 6 months</h2></summary><div class="months">
       <div><b>4,850</b><i style="height:80px"></i>Jan</div><div><b>4,850</b><i style="height:80px"></i>Feb</div><div><b>3,950</b><i style="height:65px"></i>Mar</div>
       <div><b>3,950</b><i style="height:65px"></i>Apr</div><div><b>1,900</b><i style="height:31px"></i>May</div><div><b>1,900</b><i style="height:31px"></i>Jun</div>
-    </div>
-  </div>
+    </div></details>
   <details class="how"><summary>How the card is counted</summary>
     <p>A purchase counts as spending on the day you buy.</p>
     <p>Paying the card moves money between your accounts, so it is not spending.</p>
