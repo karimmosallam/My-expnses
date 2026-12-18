@@ -80,6 +80,7 @@
   .due-card .btn-main { flex: 0 0 auto; border-radius: var(--r-pill); }
   .due-split { display: flex; height: 6px; border-radius: var(--r-pill); overflow: hidden; margin-top: var(--sp-3); background: var(--line); }
   .due-split i:first-child { background: var(--accent); } .due-split i:last-child { background: var(--gold); }
+  [data-theme="dark"] .due-split i:first-child { background: #8f96e6; }
   .rise { animation: rise .5s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 70ms); }
   @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
   .pv-sheet-wrap[hidden], .pv-found[hidden] { display: none; }
