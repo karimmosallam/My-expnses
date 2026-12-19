@@ -16,7 +16,7 @@
   let pendingQuick = null; // quick entry waiting for a category or account
   let draft = null;        // entry sheet state
   let toastTimer = null;
-  let lastView = null, lastMonth = null;
+  let lastView = null, lastMonth = null, yearSel = null, lastYear = null;
   const openSecs = new Set(); // collapsible sections the user opened (kept across re-renders)
 
   // ---------- language ----------
@@ -352,15 +352,16 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
 
   // ---------- render ----------
   function render() {
-    $$('#tabs button[data-tab]').forEach(b => { const on = b.dataset.tab === view || ((view === 'pay' || view === 'owed' || view === 'card') && b.dataset.tab === 'home'); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    const titles = { home: L('مصاريفي', 'Masarefy'), txs: L('الحركات', 'Activity'), report: L('تقرير الشهر', 'Monthly report'), card: L('الكارت', 'Credit card'), settings: L('الإعدادات', 'Settings'), pay: L('مدفوعات الشهر', 'This month\'s payments'), owed: L('فلوس هترجعلي', 'Money coming back') };
+    $$('#tabs button[data-tab]').forEach(b => { const on = b.dataset.tab === view || ((view === 'pay' || view === 'owed' || view === 'card') && b.dataset.tab === 'home') || (view === 'year' && b.dataset.tab === 'report'); b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    const titles = { home: L('مصاريفي', 'Masarefy'), txs: L('الحركات', 'Activity'), report: L('تقرير الشهر', 'Monthly report'), card: L('الكارت', 'Credit card'), year: L('ملخص السنة', 'Year summary'), settings: L('الإعدادات', 'Settings'), pay: L('مدفوعات الشهر', 'This month\'s payments'), owed: L('فلوس هترجعلي', 'Money coming back') };
     $('#title').textContent = titles[view];
     const v = $('#view');
-    const changed = view !== lastView || (view === 'report' && month !== lastMonth); lastView = view; lastMonth = month;
+    const changed = view !== lastView || (view === 'report' && month !== lastMonth) || (view === 'year' && yearSel !== lastYear); lastView = view; lastMonth = month; lastYear = yearSel;
     if (view === 'home') v.innerHTML = homeHTML();
     else if (view === 'txs') v.innerHTML = txsHTML();
     else if (view === 'report') v.innerHTML = reportHTML();
     else if (view === 'card') v.innerHTML = cardHTML();
+    else if (view === 'year') v.innerHTML = yearHTML();
     else if (view === 'pay') v.innerHTML = payHTML();
     else if (view === 'owed') v.innerHTML = owedHTML();
     else v.innerHTML = settingsHTML();
@@ -370,7 +371,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (changed) stagger(v);
     if (view === 'home') afterHome(v);
     else if (view === 'card') afterCard(v);
-    else if (view === 'report') runCounts(v);
+    else if (view === 'report' || view === 'year') { runCounts(v); loadPdfFonts(); }
   }
   // cards come in one after another when a page opens
   function stagger(v) {
@@ -742,6 +743,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const card = C.cardInfo(S, 'card', t);
     let h = monthNav();
     h += '<div class="card hero" style="padding:16px"><div class="muted">' + L('إجمالي المصروف', 'Total spent') + '</div><div class="hero-n">' + countN(r.total, 'rtot') + ' <span class="hero-c">' + cu() + '</span></div></div>';
+    h += '<div class="rep-btns"><button data-action="goYear">' + ic('chart', 'sm') + ' ' + L('ملخص السنة', 'Year summary') + '</button><button data-action="monthPDF">' + ic('share', 'sm') + ' ' + L('شارك كـ PDF', 'Share as PDF') + '</button></div>';
     h += '<div class="card"><div class="kv"><span>' + L('المرتب اللي نزل', 'Salary received') + '</span><b>' + cur(r.salary) + '</b>' + (r.otherIncome ? '<span>' + L('فلوس تانية واصلة', 'Other money received') + '</span><b>' + cur(r.otherIncome) + '</b>' : '') +
       '<span>' + L('الشهر اللي فات', 'Last month') + '</span><b>' + cur(r.prevTotal) + '</b></div>' + bigChangeHTML(C.biggestChange(S, month, t)) + '</div>';
     if (month === C.ymOf(t)) {
@@ -922,6 +924,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     h += sec('backup', '<h2>' + L('النسخة الاحتياطية', 'Backup') + '</h2>', '<p class="muted small">' + L('مسح بيانات سفاري ممكن يمسح التطبيق، فاعمل نسخة كل أسبوع واحفظها في الملفات. آخر نسخة: ', 'Clearing Safari data can erase the app, so back up every week and save it in Files. Last backup: ') + esc(st.lastBackup ? dateLabel(st.lastBackup) : L('مفيش', 'none')) + '</p>' +
       '<div class="btns"><button class="btn-main" data-action="backup">' + L('اعمل نسخة', 'Back up') + '</button><button data-action="restore">' + L('رجّع نسخة', 'Restore') + '</button></div><input type="file" id="restoreFile" accept="application/json,.json" hidden>' +
       '<button class="btn-block" data-action="importSetup">' + L('📥 فتح ملف بياناتك (الأقساط والثابت)', '📥 Open your data file (instalments and fixed)') + '</button><input type="file" id="setupFile" accept="application/json,.json" hidden>' +
+      '<button class="btn-block" data-action="exportXLSX">' + L('⬇️ كل الحركات في ملف Excel', '⬇️ All entries to an Excel file') + '</button>' +
       '<button class="btn-block" data-action="exportCSV">' + L('⬇️ تصدير الشهر الحالي لإكسل', '⬇️ Export this month to a spreadsheet') + '</button>' + cloudHTML());
     const fidOk = !!(window.PublicKeyCredential && navigator.credentials);
     h += sec('lock', '<h2>' + L('القفل', 'Lock') + '</h2>', '<p class="muted small">' + (st.pinHash ? L('القفل شغال.', 'The lock is on.') : L('القفل مش شغال.', 'The lock is off.')) + L(' القفل بيمنع حد يفتح التطبيق من موبايلك، بس البيانات نفسها مش متشفرة.', ' It stops others opening the app on your phone, but the data itself is not encrypted.') + '</p><div class="btns"><button data-action="setPin">' + (st.pinHash ? L('غيّر الرقم السري', 'Change PIN') : L('شغّل القفل', 'Turn on the lock')) + '</button>' + (st.pinHash ? '<button class="btn-red" data-action="removePin">' + L('شيل القفل', 'Remove the lock') + '</button>' : '') + '</div>' +
@@ -1773,6 +1776,164 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (setupOpen) openSetup(); else render();
     toast(L('اتضافت بياناتك: ' + r.instalments + ' قسط و' + r.fixed + ' مصروف ثابت', 'Your data was added: ' + r.instalments + ' instalments and ' + r.fixed + ' fixed expenses'));
   }
+
+  // ---------- year summary ----------
+  function firstYear() {
+    let ym = C.ymOf(S.trackingStart || today());
+    for (const t of S.txs) if (t.date && t.date.slice(0, 7) < ym) ym = t.date.slice(0, 7);
+    return Math.min(Number(ym.slice(0, 4)), Number(today().slice(0, 4)));
+  }
+  // totals for one year, from the same monthly report the Report page uses
+  function yearData(y) {
+    const t = today(), curYm = C.ymOf(t), startYm = C.ymOf(S.trackingStart || t);
+    const months = [], cats = {};
+    let total = 0, counted = 0, salary = 0, other = 0, avgN = 0, avgSum = 0;
+    for (let m = 1; m <= 12; m++) {
+      const ym = y + '-' + String(m).padStart(2, '0');
+      if (ym > curYm) { months.push({ ym, total: null }); continue; }
+      const r = C.monthReport(S, ym, t);
+      months.push({ ym, total: r.total });
+      total += r.total; salary += r.salary; other += r.otherIncome;
+      if (ym >= startYm || r.total) { counted++; if (ym !== curYm) { avgN++; avgSum += r.total; } }
+      for (const c of r.byCat) if (c.amount) { const k = c.id; cats[k] = cats[k] || { id: k, cat: c.cat, amount: 0 }; cats[k].amount += c.amount; }
+    }
+    const r2 = n => Math.round(n * 100) / 100;
+    total = r2(total);
+    const top = Object.values(cats).map(c => ({ ...c, amount: r2(c.amount) })).filter(c => c.amount > 0).sort((a, b) => b.amount - a.amount);
+    const done = months.filter(x => x.total != null && x.total > 0);
+    const big = done.length ? done.reduce((a, b) => b.total > a.total ? b : a) : null;
+    // the monthly average uses whole months only; this month joins only when it is the only one so far
+    const avg = avgN ? r2(avgSum / avgN) : counted ? r2(total / counted) : 0;
+    return { y, months, total, avg, counted: avgN || counted, top, big, salary: r2(salary), other: r2(other) };
+  }
+  function yearHTML() {
+    const curY = Number(today().slice(0, 4));
+    if (!yearSel) yearSel = curY;
+    const d = yearData(yearSel);
+    let h = '<div class="ttl"><button class="back" data-action="tab" data-tab="report">' + ic('chevron', 'sm') + ' ' + L('التقرير', 'Report') + '</button></div>';
+    h += '<div class="monthnav"><button class="btn-ghost" data-action="yearPrev"' + (yearSel > firstYear() ? '' : ' disabled style="opacity:.3"') + '>' + L('السنة اللي فاتت', 'Previous year') + '</button><b>' + yearSel +
+      '</b><button class="btn-ghost" data-action="yearNext"' + (yearSel < curY ? '' : ' disabled style="opacity:.3"') + '>' + L('السنة اللي بعدها', 'Next year') + '</button></div>';
+    h += '<div class="card hero" style="padding:16px"><div class="muted">' + L('إجمالي المصروف في ', 'Total spent in ') + yearSel + '</div><div class="hero-n">' + countN(d.total, 'ytot') + ' <span class="hero-c">' + cu() + '</span></div>' +
+      '<div class="muted small">' + L('متوسط الشهر ', 'Monthly average ') + countN(d.avg, 'yavg') + ' ' + cu() + ' · ' + d.counted + L(' شهر', d.counted === 1 ? ' month' : ' months') + '</div></div>';
+    const incomeCard = '<div class="card"><h2>' + L('الفلوس اللي دخلت', 'Money received') + '</h2><div class="kv"><span>' + L('المرتب', 'Salary') + '</span><b>' + cur(d.salary) + '</b><span>' + L('فلوس تانية', 'Other money') + '</span><b>' + cur(d.other) + '</b></div></div>';
+    if (!d.total) return h + '<div class="card empty">' + L('مفيش مصاريف في السنة دي.', 'No spending in this year.') + '</div>' + (d.salary || d.other ? incomeCard : '');
+    const max = Math.max(1, ...d.months.map(x => x.total || 0));
+    const bars = d.months.map(x => {
+      const m = C.monthName(+x.ym.slice(5)), lbl = LANG === 'en' ? m.slice(0, 1) : m.slice(0, 3);
+      const isBig = d.big && x.ym === d.big.ym, val = x.total || 0;
+      const seg = val > 0 ? '<i style="height:' + Math.max(2, Math.round(val / max * 100)) + 'px;background:' + (isBig ? 'var(--gold, #e3b950)' : 'var(--accent)') + '"></i>' : '';
+      return '<div class="tb' + (x.total == null ? ' future' : '') + '"' + (x.total != null ? ' data-action="yearMonth" data-id="' + x.ym + '"' : '') + '><div class="tv">' + (val > 0 ? short(val) : '') + '</div><div class="stack">' + seg + '</div><div class="tl">' + esc(lbl) + '</div></div>';
+    }).join('');
+    h += '<div class="card"><h2>' + L('كل شهر', 'Each month') + '</h2><div class="tbars ybars">' + bars + '</div><p class="muted small">' + L('دوس على شهر تفتح تقريره.', 'Tap a month to open its report.') + '</p></div>';
+    if (d.big) h += '<div class="card"><div class="row"><span>' + L('أكتر شهر صرفت فيه', 'Biggest month') + '</span><b>' + esc(C.monthLabel(d.big.ym)) + '</b></div><div class="row"><span class="muted">' + L('المبلغ', 'Amount') + '</span><b>' + cur(d.big.total) + '</b></div></div>';
+    const topMax = d.top.length ? d.top[0].amount : 1;
+    h += '<div class="card"><h2>' + L('أكبر البنود في السنة', 'Top categories this year') + '</h2><div class="list">' + d.top.slice(0, 6).map(c =>
+      '<div class="item">' + catIc(c.cat) + '<div class="tx"><b>' + esc(catName(c.cat)) + '</b><span>' + Math.round(c.amount / d.total * 1000) / 10 + '%</span><div class="bar"><i style="width:' + Math.round(c.amount / topMax * 100) + '%;background:' + catColor(c.id) + '"></i></div></div><div class="am">' + cur(c.amount) + '</div></div>').join('') + '</div></div>';
+    return h + incomeCard;
+  }
+
+  // ---------- files: month report PDF and all entries in Excel ----------
+  // 'ok' shared, 'cancel' closed by the user, 'tap' needs one more tap (Safari wants a fresh tap), 'saved' downloaded, 'no' can't share here
+  async function shareFile(filename, bytes, mime, again) {
+    const blob = new Blob([bytes], { type: mime });
+    let file = null;
+    try { file = new File([blob], filename, { type: mime }); } catch (e) { file = null; }
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: filename }); return 'ok'; }
+      catch (e) {
+        if (e && e.name === 'AbortError') return 'cancel';
+        if (!again) { pendingFile = { filename, bytes, mime }; openSheet('<h2>' + L('الملف جاهز', 'Your file is ready') + '</h2><p class="muted small"><bdi>' + esc(filename) + '</bdi></p><div class="btns"><button class="btn-main" data-action="sharePending">' + ic('share', 'sm') + ' ' + L('شارك الملف', 'Share the file') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>'); return 'tap'; }
+        return 'no';
+      }
+    }
+    if (isStandalone()) return 'no';
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 60000);
+    return 'saved';
+  }
+  let pendingFile = null;
+  function shareResult(res, okMsg) {
+    if (res === 'ok' || res === 'saved') done(okMsg);
+    else if (res === 'no') toast(L('الموبايل مش راضي يشارك الملف من هنا. افتح التطبيق من سفاري وجرب تاني.', 'Your phone would not share the file from here. Open the app in Safari and try again.'));
+  }
+  async function sharePending() {
+    const f = pendingFile; if (!f) { closeSheet(); return; }
+    pendingFile = null; closeSheet();
+    shareResult(await shareFile(f.filename, f.bytes, f.mime, true), L('الملف اتشارك', 'File shared'));
+  }
+  // the PDF uses the app font, so it is loaded when the Report opens and the Share tap has nothing to wait for
+  let pdfFonts = false;
+  function loadPdfFonts() {
+    if (pdfFonts || !document.fonts || !document.fonts.load) return; pdfFonts = true;
+    try { ['400', '500', '600', '700', '800'].forEach(w => document.fonts.load(w + ' 20px Inter').catch(() => {})); } catch (e) { /* the system font is fine */ }
+  }
+  function pdfData(ym) {
+    const t = today(), r = C.monthReport(S, ym, t), card = S.accounts.find(a => a.type === 'card');
+    const ci = card ? C.cardInfo(S, card.id, t) : null;
+    const isCard = id => { const a = acc(id); return !!(a && a.type === 'card'); };
+    const purchases = Math.round(r.entries.filter(e => e.kind !== 'instalment' && isCard(e.accountId)).reduce((s, e) => s + e.amount, 0) * 100) / 100;
+    const inst = Math.round(r.entries.filter(e => e.kind === 'instalment' && isCard(e.accountId)).reduce((s, e) => s + e.amount, 0) * 100) / 100;
+    return {
+      rtl: LANG !== 'en', title: L('تقرير الشهر', 'Monthly report'), sub: C.monthLabel(ym), cu: cu(), fmt, made: dateLabel(t),
+      total: r.total, prevTotal: r.prevTotal, salary: r.salary, otherIncome: r.otherIncome, fixed: r.fixedTotal, variable: r.variableTotal,
+      cats: r.byCat.filter(x => x.amount > 0).slice(0, 14).map(x => ({ name: catName(x.cat), amount: x.amount, pct: x.pct, color: catColor(x.id) })),
+      card: card ? { purchases: Math.max(0, purchases), instalments: inst, debt: ci ? ci.debt : 0 } : null,
+      cmp: r.byCat.filter(x => x.amount || x.prev).slice(0, 14).map(x => ({ name: catName(x.cat), cur: x.amount, prev: x.prev })),
+      labels: { total: L('إجمالي المصروف', 'Total spent'), last: L('الشهر اللي فات', 'Last month'), salary: L('المرتب', 'Salary'), other: L('فلوس تانية', 'Other money'),
+        fixed: L('ثابت', 'Fixed'), variable: L('متغير', 'Variable'), cats: L('المصروف حسب البند', 'Spending by category'), none: L('مفيش مصاريف في الشهر ده.', 'No spending this month.'),
+        fv: L('الثابت والمتغير', 'Fixed vs variable'), card: L('الكارت', 'Credit card'), cardBuy: L('صرف الكارت الشهر ده (بعد المرتجع)', 'Card spending (after refunds)'), cardInst: L('أقساط الكارت', 'Card instalments'), cardDebt: L('مديونية الكارت دلوقتي', 'Card debt now'),
+        cmp: L('مقارنة بالشهر اللي فات', 'Compared with last month'), cat: L('البند', 'Category'), thisM: L('الشهر ده', 'This month'), lastM: L('اللي فات', 'Last month'), diff: L('الفرق', 'Change') }
+    };
+  }
+  let pdfBusy = false;
+  async function monthPDF() {
+    if (pdfBusy || !window.Reports) return;
+    pdfBusy = true;
+    try {
+      const bytes = window.Reports.monthPDF(pdfData(month), (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; });
+      shareResult(await shareFile('masarefy-report-' + month + '.pdf', bytes, 'application/pdf'), L('ملف التقرير جاهز', 'The report PDF is ready'));
+    } catch (e) { toast(L('مقدرتش أعمل الملف', 'Could not make the PDF')); }
+    finally { pdfBusy = false; }
+  }
+  const TYPE_EN = { expense: 'Expense', income: 'Income', transfer: 'Transfer between my accounts', refund: 'Refund', adjust: 'Balance fix', repay: 'Money paid back' };
+  function typeLabel(t) {
+    if (LANG !== 'en') return C.typeName(t);
+    if (t.type === 'lend') return C.lendKindOf(t) === 'person' ? 'Loan' : 'Work expense, to be paid back';
+    if (t.type === 'income') return t.incomeKind === 'salary' ? 'Salary' : 'Money received';
+    return TYPE_EN[t.type] || t.type;
+  }
+  // every entry, plus the instalments that counted, and one row per month with the totals
+  function xlsxSheets() {
+    const t = today(), curYm = C.ymOf(t);
+    let ym = C.ymOf(S.trackingStart || t);
+    for (const x of S.txs) if (x.date && x.date.slice(0, 7) < ym) ym = x.date.slice(0, 7);
+    const head = [L('التاريخ', 'Date'), L('النوع', 'Type'), L('المبلغ', 'Amount'), L('رسوم', 'Fee'), L('الحساب', 'Account'), L('إلى حساب', 'To account'), L('البند', 'Category'), L('بند العربية', 'Car sub-category'), L('المتجر أو الشخص', 'Merchant or person'), L('ملاحظة', 'Note'), L('ثابت', 'Fixed')];
+    const rows = [], yes = L('نعم', 'Yes'), fixedIds = new Set();
+    for (let m = ym; m <= curYm; m = C.addMonths(m, 1)) for (const e of C.monthReport(S, m, t).entries) if (e.fixed && e.txId) fixedIds.add(e.txId);
+    for (const x of S.txs) {
+      const c = x.cat ? cat(x.cat) : null;
+      rows.push({ k: x.date, r: [{ date: x.date }, typeLabel(x), { money: x.amount }, x.fee ? { money: x.fee } : '', accName(x.accountId), accName(x.toAccountId), c ? catName(c) : '', x.sub ? subName(x.sub) : '',
+        x.type === 'repay' ? (((S.txs.find(l => l.id === x.ofId) || {}).merchant) || '') : (x.merchant || ''), x.note || '', x.type === 'expense' && fixedIds.has(x.id) ? yes : ''] });
+    }
+    const monthRows = [[L('الشهر', 'Month'), L('المصروف', 'Spent'), L('ثابت', 'Fixed'), L('متغير', 'Variable'), L('المرتب', 'Salary'), L('فلوس تانية', 'Other money'), L('أقساط', 'Instalments')]];
+    for (let m = ym; m <= curYm; m = C.addMonths(m, 1)) {
+      for (const e of C.instalmentEntries(S, m, t)) rows.push({ k: e.date, r: [{ date: e.date.slice(0, 10) }, L('قسط', 'Instalment'), { money: e.amount }, '', accName(e.accountId), '', catName(cat('inst')), '', e.merchant || '', L('قسط ', 'Instalment ') + e.n, yes] });
+      const r = C.monthReport(S, m, t);
+      monthRows.push([{ month: m }, { money: r.total }, { money: r.fixedTotal }, { money: r.variableTotal }, { money: r.salary }, { money: r.otherIncome }, { money: r.instThisMonth }]);
+    }
+    rows.sort((a, b) => String(a.k).localeCompare(String(b.k)));
+    return [
+      { name: L('الحركات', 'Entries'), widths: [17, 22, 12, 8, 20, 20, 18, 16, 26, 26, 7], rows: [head].concat(rows.map(x => x.r)) },
+      { name: L('الشهور', 'Months'), widths: [18, 13, 13, 13, 13, 13, 13], rows: monthRows }
+    ];
+  }
+  async function exportXLSX() {
+    if (!window.Reports) return;
+    let bytes;
+    try { bytes = window.Reports.xlsx(xlsxSheets(), LANG !== 'en'); } catch (e) { toast(L('مقدرتش أعمل الملف', 'Could not make the file')); return; }
+    shareResult(await shareFile('masarefy-all-' + today() + '.xlsx', bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'), L('ملف Excel جاهز', 'The Excel file is ready'));
+  }
   function exportCSV() {
     const ym = view === 'report' ? month : C.ymOf(today());
     shareOrDownload('masarefy-' + ym + '.csv', C.monthCSV(S, ym, today()), 'text/csv');
@@ -2370,6 +2531,13 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     catTxs: el => { txCatFilter = el.dataset.id; txQuery = ''; txMode = 'list'; if (view !== 'report') month = C.ymOf(today()); goView('txs'); },
     clearCat: () => { txCatFilter = null; render(); },
     trendCat: el => { trendCat = el.dataset.id; render(); },
+    goYear: () => { yearSel = Number(month.slice(0, 4)); goView('year'); },
+    yearPrev: () => { const y = yearSel - 1; if (y >= firstYear()) { yearSel = y; render(); } },
+    yearNext: () => { const y = yearSel + 1; if (y <= Number(today().slice(0, 4))) { yearSel = y; render(); } },
+    yearMonth: el => { month = el.dataset.id; goView('report'); },
+    monthPDF: () => monthPDF(),
+    exportXLSX: () => exportXLSX(),
+    sharePending: () => sharePending(),
     openSetup, saveSetup, editAccount: el => editAccount(el.dataset.id), saveAccount, adjustBalance, saveAdjust,
     saveGeneral: () => {
       S.settings.namePrefix = $('#setName').value.trim();

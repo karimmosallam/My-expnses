@@ -397,3 +397,12 @@ tr[data-action]:active { background: var(--surface-2); }
 }
 /* in dark mode the green is light, so the tick is dark for contrast */
 [data-theme="dark"] .burst > span, [data-theme="dark"] .toast .tick { color: #0b3d27; }
+
+/* ---------- reports and files (19a) ---------- */
+.rep-btns { display: flex; gap: var(--sp-2); margin: 0 0 var(--sp-3); }
+.rep-btns > button { flex: 1; min-width: 0; }
+.ybars { gap: 3px; }
+.ybars .tb .tv { font-size: 9px; }
+.ybars .tb[data-action] { cursor: pointer; }
+.ybars .tb.future .tl { opacity: .45; }
+.item .tx .bar { margin-top: 6px; height: 6px; }
