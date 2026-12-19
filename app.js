@@ -17,6 +17,9 @@
   let draft = null;        // entry sheet state
   let toastTimer = null;
   let lastView = null, lastMonth = null, yearSel = null, lastYear = null;
+  // pages one step in from a tab, and where Back (or a swipe from the edge) takes you
+  const BACK = { card: 'home', pay: 'home', owed: 'home', year: 'report' };
+  let navKind = null;
   const openSecs = new Set(); // collapsible sections the user opened (kept across re-renders)
 
   // ---------- language ----------
@@ -189,8 +192,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   }
   function renderTabs() {
     const tabs = { home: ['home', L('الرئيسية', 'Home')], txs: ['list', L('الحركات', 'Activity')], report: ['chart', L('التقرير', 'Report')], settings: ['sliders', L('الإعدادات', 'Settings')] };
-    $$('#tabs button[data-tab]').forEach(b => { const t = tabs[b.dataset.tab]; if (t) b.innerHTML = ic(t[0]) + '<span>' + esc(t[1]) + '</span>'; });
-    const fab = $('#fab'); if (fab) { fab.innerHTML = ic('plus'); fab.setAttribute('aria-label', L('سجّل مصروف', 'Add expense')); }
+    $$('#tabs button[data-tab]').forEach(b => { const t = tabs[b.dataset.tab]; if (t) b.innerHTML = ic(t[0]) + '<span>' + esc(t[1]) + '</span>' + HAP; });
+    const fab = $('#fab'); if (fab) { fab.innerHTML = ic('plus') + HAP; fab.setAttribute('aria-label', L('سجّل مصروف', 'Add expense')); }
   }
 
   // ---------- toast ----------
@@ -217,16 +220,32 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     b.classList.remove('show'); void b.offsetWidth; b.classList.add('show');
     clearTimeout(burstTimer); burstTimer = setTimeout(() => { b.classList.remove('show'); b.innerHTML = ''; }, 900);
   }
-  function saved(msg, actionLabel, onAction, extra) { savedBurst(); done(msg, actionLabel, onAction, extra); }
+  function saved(msg, actionLabel, onAction, extra) { haptic(); savedBurst(); done(msg, actionLabel, onAction, extra); }
+
+  // ---------- haptic tick ----------
+  // iPhone Safari gives its system tick when a switch is toggled. A tap that lands on this hidden switch's label
+  // (laid over Save, the tabs and the confirm button) toggles it, so the tick comes from the user's own tap.
+  // haptic() is the fallback for gestures (swipe, long press): older iOS ticks on it, newer iOS ignores it. Nothing else happens either way.
+  const HAP = '<label class="hap" aria-hidden="true"><input type="checkbox" switch class="hsw" tabindex="-1"></label>';
+  let hapEl = null, lastSwitchTap = 0;
+  function haptic() {
+    if (Date.now() - lastSwitchTap < 300) return; // the switch under the finger already ticked
+    try {
+      if (!hapEl) { hapEl = document.createElement('label'); hapEl.className = 'hap-p'; hapEl.setAttribute('aria-hidden', 'true'); hapEl.innerHTML = '<input type="checkbox" switch class="hsw" tabindex="-1">'; document.body.appendChild(hapEl); }
+      hapEl.click();
+    } catch (e) { /* no tick on this phone */ }
+  }
+  // the switch's own click must not reach the button a second time
+  document.addEventListener('click', e => { if (e.target && e.target.classList && e.target.classList.contains('hsw')) { e.stopPropagation(); if (e.target.closest('.hap')) lastSwitchTap = Date.now(); } }, true);
 
   // ---------- confirm dialog ----------
   function ask(msg, okLabel, cancelLabel) {
     return new Promise(resolve => {
       const wrap = $('#askWrap');
-      $('#askBox').innerHTML = '<p>' + esc(msg) + '</p><div class="btns"><button class="btn-main" id="askOk">' + esc(okLabel || L('تمام', 'OK')) +
+      $('#askBox').innerHTML = '<p>' + esc(msg) + '</p><div class="btns"><button class="btn-main" id="askOk">' + esc(okLabel || L('تمام', 'OK')) + HAP +
         '</button><button id="askNo">' + esc(cancelLabel || L('لا', 'No')) + '</button></div>';
       wrap.hidden = false;
-      const done = v => { wrap.hidden = true; $('#askBox').innerHTML = ''; resolve(v); };
+      const done = v => { wrap.hidden = true; setTimeout(() => { if (wrap.hidden) $('#askBox').innerHTML = ''; }, 0); resolve(v); };
       $('#askOk').onclick = () => done(true);
       $('#askNo').onclick = () => done(false);
     });
@@ -356,6 +375,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const titles = { home: L('مصاريفي', 'Masarefy'), txs: L('الحركات', 'Activity'), report: L('تقرير الشهر', 'Monthly report'), card: L('الكارت', 'Credit card'), year: L('ملخص السنة', 'Year summary'), settings: L('الإعدادات', 'Settings'), pay: L('مدفوعات الشهر', 'This month\'s payments'), owed: L('فلوس هترجعلي', 'Money coming back') };
     $('#title').textContent = titles[view];
     const v = $('#view');
+    const lastViewBefore = lastView;
     const changed = view !== lastView || (view === 'report' && month !== lastMonth) || (view === 'year' && yearSel !== lastYear); lastView = view; lastMonth = month; lastYear = yearSel;
     if (view === 'home') v.innerHTML = homeHTML();
     else if (view === 'txs') v.innerHTML = txsHTML();
@@ -366,9 +386,12 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     else if (view === 'owed') v.innerHTML = owedHTML();
     else v.innerHTML = settingsHTML();
     // a new page fades in and its charts grow, only when the page (or the report's month) changes, not on every refresh
+    // inside a page slide the slide is the motion; a tab change still lets the cards rise
+    const sliding = navKind === 'vt' && !!(BACK[view] || BACK[lastViewBefore]);
     v.classList.remove('vin');
+    v.classList.toggle('vt', navKind === 'vt');
     if (changed && !reduceMotion()) { void v.offsetWidth; v.classList.add('vin'); }
-    if (changed) stagger(v);
+    if (changed && !sliding) stagger(v);
     if (view === 'home') afterHome(v);
     else if (view === 'card') afterCard(v);
     else if (view === 'report' || view === 'year') { runCounts(v); loadPdfFonts(); }
@@ -1271,7 +1294,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     h += '<label class="f">' + L('ملاحظة', 'Note') + '</label><input id="fNote" value="' + esc(d.note || '') + '">';
     if (d.source === 'sms' && d.parsed) h += '<details><summary class="muted small">' + L('نص الرسالة', 'Message text') + '</summary><p class="small muted" style="unicode-bidi:plaintext;white-space:pre-wrap">' + esc(d.parsed.raw) + '</p></details>';
     if (d.blocked || fp) h += '<div class="btns"><button class="btn-main" data-action="' + (d.pairWith ? 'skipPaired' : 'skipDup') + '">' + L('متسجلهاش', 'Do not record') + '</button><button data-action="saveEntry">' + L('سجّلها برضه', 'Record anyway') + '</button></div>';
-    else h += '<div class="btns"><button class="btn-main" data-action="saveEntry">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
+    else h += '<div class="btns"><button class="btn-main" data-action="saveEntry">' + L('حفظ', 'Save') + HAP + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
     if (editing) {
       h += '<div class="btns"><button class="btn-red" data-action="deleteTx">' + L('مسح الحركة', 'Delete transaction') + '</button>' +
         (T === 'expense' && acc(d.accountId) && acc(d.accountId).type === 'card' ? '<button data-action="toInstalment">' + L('حوّلها تقسيط', 'Turn into instalments') + '</button>' : '') + '</div>';
@@ -2394,7 +2417,24 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   }
 
   // ---------- events ----------
-  function goView(v) { view = v; pendingQuick = null; render(); window.scrollTo(0, 0); }
+  function goView(v) { go(() => { view = v; pendingQuick = null; render(); window.scrollTo(0, 0); }); }
+  // a page change: one step in slides in from the side like iPhone, back slides out, a tab change crossfades. The tab bar stays still.
+  let vtCount = 0;
+  function go(update) {
+    const dpt = v => BACK[v] ? 1 : 0, root = document.documentElement;
+    if (!document.startViewTransition || reduceMotion() || sheetOpen()) { update(); return; }
+    const n = ++vtCount;
+    root.style.setProperty('--vt-oy', (-(window.scrollY || 0)) + 'px'); // the old page stays where it was on screen, no vertical slide
+    try {
+      document.startViewTransition(() => {
+        const from = view;
+        navKind = 'vt';
+        try { update(); } finally { navKind = null; }
+        root.dataset.nav = view === from ? 'fade' : dpt(view) > dpt(from) ? 'push' : dpt(view) < dpt(from) ? 'pop' : 'fade';
+      }).finished.finally(() => { if (n === vtCount) delete root.dataset.nav; });
+    } catch (e) { update(); }
+  }
+  function goBack() { const b = BACK[view]; if (!b) return; go(() => { view = b; pendingQuick = null; render(); window.scrollTo(0, 0); }); }
   const actions = {
     homeTipDone: () => { S.settings.homeTipDone = true; save(); render(); },
     skipDup: () => { closeSheet(); toast(L('تمام، متسجلتش', 'OK, not recorded')); },
@@ -2404,7 +2444,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       if (ok && /backup/.test(draft.copyName || '')) { S.settings.lastBackup = nowKey(); save(); }
       toast(ok ? L('اتنسخ', 'Copied') : L('علّم على النص وانسخه بإيدك', 'Select the text and copy it by hand'));
     },
-    tab: el => { txCatFilter = null; txQuery = ''; view = el.dataset.tab; if (view === 'txs' || view === 'report') month = month || C.ymOf(today()); pendingQuick = null; render(); window.scrollTo(0, 0); },
+    tab: el => go(() => { txCatFilter = null; txQuery = ''; view = el.dataset.tab; if (view === 'txs' || view === 'report') month = month || C.ymOf(today()); pendingQuick = null; render(); window.scrollTo(0, 0); }),
     closeSheet: () => closeSheet(),
     heroReport: () => { month = C.ymOf(today()); goView('report'); },
     openPay: () => goView('pay'),
@@ -2538,6 +2578,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     monthPDF: () => monthPDF(),
     exportXLSX: () => exportXLSX(),
     sharePending: () => sharePending(),
+    rowDup: el => dupTx(el.dataset.id),
+    rowDel: el => { const id = el.dataset.id; closeSheet(); quickDelete(id); },
+    goBack: () => goBack(),
     openSetup, saveSetup, editAccount: el => editAccount(el.dataset.id), saveAccount, adjustBalance, saveAdjust,
     saveGeneral: () => {
       S.settings.namePrefix = $('#setName').value.trim();
@@ -2611,6 +2654,108 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   document.addEventListener('mousedown', lpStart); document.addEventListener('mousemove', lpMove); document.addEventListener('mouseup', lpEnd);
   document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-qb]')) e.preventDefault(); });
 
+  // ---------- row gestures and edge swipe ----------
+  // delete at once with Undo (the swipe and the long-press menu); Undo puts back exactly what was there
+  async function quickDelete(id) {
+    const t = S.txs.find(x => x.id === id); if (!t) { render(); return; }
+    const back = t.type === 'lend' ? C.repaidOf(S, id) : 0;
+    if (back > 0 && !(await ask(L('أمسح الحركة دي؟ هيتمسح معاها الفلوس اللي رجعت منها (' + fmt(back) + ').', 'Delete this transaction? The money that came back for it (' + fmt(back) + ') is deleted too.'), L('امسح', 'Delete'), L('لا', 'No')))) { render(); return; }
+    const before = S.txs.slice(), logs = {};
+    [t.smsHash, t.otherSmsHash].forEach(h => { if (h && S.smsLog && h in S.smsLog) { logs[h] = S.smsLog[h]; delete S.smsLog[h]; } });
+    removeTx(id);
+    const gone = before.filter(x => !S.txs.some(a => a.id === x.id));
+    save(); render(); haptic();
+    // Undo puts back only what this delete took, so anything added since stays
+    toast(L('اتمسحت', 'Deleted'), L('تراجع', 'Undo'), () => { gone.forEach(x => { if (!S.txs.some(a => a.id === x.id)) S.txs.push(x); }); S.smsLog = S.smsLog || {}; Object.assign(S.smsLog, logs); save(); render(); });
+  }
+  const DUP_TYPES = ['expense', 'income', 'transfer', 'refund'];
+  // Duplicate opens the Add screen filled like this entry, dated now; nothing is saved until Save
+  function dupTx(id) {
+    const t = S.txs.find(x => x.id === id); if (!t || DUP_TYPES.indexOf(t.type) < 0) return;
+    const c = Object.assign({}, t);
+    // a new entry: no SMS or bank reference, and no fixed link, so the "already paid this month" check still runs
+    ['id', 'smsHash', 'otherSmsHash', 'pairedIn', 'feeOf', 'createdAt', 'addedAt', 'ref', 'fixedId', 'fee'].forEach(k => delete c[k]);
+    openEntry(newDraft(Object.assign(c, { editingId: null, date: nowKey(), source: 'manual', warnings: [] })));
+  }
+  function rowMenu(id) {
+    const t = S.txs.find(x => x.id === id); if (!t) return;
+    draft = { rowMenu: id };
+    openSheet('<h2><bdi>' + esc(txTitle(t)) + '</bdi></h2><p class="muted small">' + esc(dateLabel(t.date)) + '</p><div class="rowmenu">' +
+      (DUP_TYPES.indexOf(t.type) >= 0 ? '<button data-action="rowDup" data-id="' + esc(id) + '">' + ic('plus', 'sm') + ' ' + L('كرر الحركة', 'Duplicate') + '</button>' : '') +
+      '<button data-action="editTx" data-id="' + esc(id) + '">' + ic('pencil', 'sm') + ' ' + L('عدّل', 'Edit') + '</button>' +
+      '<button class="btn-red" data-action="rowDel" data-id="' + esc(id) + '">' + ic('trash', 'sm') + ' ' + L('امسح', 'Delete') + '</button></div>');
+  }
+  // the click that follows a swipe or a long press is not a tap: a swipe only hides it on the page, a long press everywhere
+  let swallowClick = 0, swallowAll = false;
+  document.addEventListener('click', e => {
+    if (Date.now() >= swallowClick) return;
+    if (!swallowAll && !(e.target.closest && e.target.closest('#view'))) return;
+    e.stopPropagation(); e.preventDefault();
+  }, true);
+  (function gestures() {
+    const EDGE = 24, SWIPE_DEL = 110, SWIPE_EDIT = 90;
+    let g = null, rowLp = null, lpHeld = false;
+    const clear = () => { clearTimeout(rowLp); rowLp = null; };
+    document.addEventListener('touchstart', e => {
+      g = null; clear(); swallowClick = 0;
+      if (!e.touches || e.touches.length !== 1 || sheetOpen() || !$('#askWrap').hidden) return;
+      const t = e.touches[0], rtl = document.documentElement.dir === 'rtl', w = window.innerWidth || 400;
+      const fromEdge = rtl ? (w - t.clientX) < EDGE : t.clientX < EDGE;
+      if (fromEdge && BACK[view]) { g = { kind: 'edge', x0: t.clientX, y0: t.clientY, d: 0, lock: null, rtl }; return; }
+      const row = e.target.closest && e.target.closest('#view .item[data-action="editTx"]');
+      if (!row) return;
+      g = { kind: 'row', row, id: row.dataset.id, x0: t.clientX, y0: t.clientY, dx: 0, lock: null, bg: null };
+      rowLp = setTimeout(() => { rowLp = null; if (!g || g.lock) return; g = null; lpHeld = true; haptic(); rowMenu(row.dataset.id); }, 500);
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      if (!g || !e.touches) return;
+      const t = e.touches[0], dx = t.clientX - g.x0, dy = t.clientY - g.y0;
+      if (!g.lock) {
+        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) { g.lock = 'x'; clear(); if (g.row) g.row.style.transition = 'none'; }
+        else if (Math.abs(dy) > 10) { clear(); g = null; return; }
+        else return;
+      }
+      if (e.cancelable) e.preventDefault();
+      if (g.kind === 'edge') {
+        g.d = Math.max(0, g.rtl ? -dx : dx);
+        const v = $('#view'); v.style.transition = 'none'; v.style.transform = 'translateX(' + (g.rtl ? -g.d : g.d) + 'px)';
+        return;
+      }
+      g.dx = dx;
+      if (!g.bg) {
+        const bg = document.createElement('div'); bg.className = 'swipe-bg'; bg.setAttribute('aria-hidden', 'true');
+        bg.innerHTML = '<span class="sw-edit">' + ic('pencil', 'sm') + ' ' + L('عدّل', 'Edit') + '</span><span class="sw-del">' + L('امسح', 'Delete') + ' ' + ic('trash', 'sm') + '</span>';
+        bg.style.top = g.row.offsetTop + 'px'; bg.style.height = g.row.offsetHeight + 'px';
+        g.row.parentNode.insertBefore(bg, g.row); g.row.classList.add('swiping'); g.bg = bg;
+      }
+      g.bg.classList.toggle('to-del', dx < 0); g.bg.classList.toggle('to-edit', dx > 0);
+      g.bg.classList.toggle('armed', dx < -SWIPE_DEL || dx > SWIPE_EDIT);
+      g.row.style.transform = 'translateX(' + dx + 'px)';
+    }, { passive: false });
+    function end(e) {
+      clear();
+      if (e && e.type === 'touchcancel' && g && g.lock) { g.d = 0; g.dx = 0; } // a cancelled touch only puts things back
+      if (lpHeld) { lpHeld = false; swallowClick = Date.now() + 400; swallowAll = true; } // the lift after a long press must not tap the menu
+      const x = g; g = null;
+      if (!x || !x.lock) return;
+      swallowClick = Date.now() + 400; swallowAll = false;
+      if (x.kind === 'edge') {
+        const v = $('#view');
+        if (x.d > 80) {
+          v.style.transition = 'transform var(--dur) var(--ease-out)'; v.style.transform = 'translateX(' + (x.rtl ? '-' : '') + '100%)';
+          setTimeout(() => { v.style.transition = ''; v.style.transform = ''; haptic(); const b = BACK[view]; if (b) { view = b; pendingQuick = null; render(); window.scrollTo(0, 0); } }, reduceMotion() ? 0 : 260);
+        } else { v.style.transition = 'transform var(--dur) var(--ease-out)'; v.style.transform = ''; setTimeout(() => { v.style.transition = ''; }, 300); }
+        return;
+      }
+      const row = x.row, bg = x.bg;
+      const reset = () => { row.style.transition = 'transform var(--dur) var(--ease-out)'; row.style.transform = ''; setTimeout(() => { row.style.transition = ''; row.classList.remove('swiping'); if (bg) bg.remove(); }, 280); };
+      if (x.dx < -SWIPE_DEL) { quickDelete(x.id); if (bg && bg.isConnected) bg.remove(); }
+      else if (x.dx > SWIPE_EDIT) { reset(); haptic(); editTx(x.id); }
+      else reset();
+    }
+    document.addEventListener('touchend', end); document.addEventListener('touchcancel', end);
+  })();
+
   // a bank logo that fails to load turns back into the bank's short name in its colour
   document.addEventListener('error', e => {
     const im = e.target;
@@ -2629,7 +2774,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const el = e.target.closest('[data-action],[data-tab]');
     if (!el) return;
     const a = el.dataset.action || (el.dataset.tab ? 'tab' : null);
-    if (a && actions[a]) { e.preventDefault(); actions[a](el); }
+    // a tap on the tick switch keeps its default, so the switch still toggles and the phone ticks
+    if (a && actions[a]) { if (!(e.target.closest && e.target.closest('.hap'))) e.preventDefault(); actions[a](el); }
   });
   document.addEventListener('submit', e => { if (e.target.id === 'quickForm') onQuickSubmit(e); });
   document.addEventListener('input', e => {

@@ -406,3 +406,53 @@ tr[data-action]:active { background: var(--surface-2); }
 .ybars .tb[data-action] { cursor: pointer; }
 .ybars .tb.future .tl { opacity: .45; }
 .item .tx .bar { margin-top: 6px; height: 6px; }
+
+/* ---------- feel (19b) ---------- */
+/* the hidden switch that gives the iPhone tick sits over the button and passes the tap through */
+.hap { position: absolute; inset: 0; z-index: 2; border-radius: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hap .hsw, .hap-p, .hap-p .hsw { display: none; }
+#tabs button, #fab, .btn-main, #askOk { position: relative; }
+#tabs button > svg, #tabs button > span, #fab > svg { pointer-events: none; }
+/* page slides like iPhone: one step in comes from the side, back goes out, a tab change crossfades; the bar and the title stay */
+#view { view-transition-name: page; }
+.tabs { view-transition-name: tabs; }
+.top { view-transition-name: top; }
+::view-transition-group(page) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+::view-transition-old(page), ::view-transition-new(page) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+html[data-nav="push"]::view-transition-old(page) { animation-name: vt-back-l; }
+html[data-nav="push"]::view-transition-new(page) { animation-name: vt-in-r; }
+html[data-nav="pop"]::view-transition-old(page) { animation-name: vt-out-r; }
+html[data-nav="pop"]::view-transition-new(page) { animation-name: vt-back-in-l; }
+html[dir="rtl"][data-nav="push"]::view-transition-old(page) { animation-name: vt-back-r; }
+html[dir="rtl"][data-nav="push"]::view-transition-new(page) { animation-name: vt-in-l; }
+html[dir="rtl"][data-nav="pop"]::view-transition-old(page) { animation-name: vt-out-l; }
+html[dir="rtl"][data-nav="pop"]::view-transition-new(page) { animation-name: vt-back-in-r; }
+@keyframes vt-in-r { from { transform: translateX(100%); } }
+@keyframes vt-in-l { from { transform: translateX(-100%); } }
+@keyframes vt-back-l { to { transform: translateX(-28%); opacity: .6; } }
+@keyframes vt-back-r { to { transform: translateX(28%); opacity: .6; } }
+@keyframes vt-out-r { to { transform: translateX(100%); } }
+@keyframes vt-out-l { to { transform: translateX(-100%); } }
+@keyframes vt-back-in-l { from { transform: translateX(-28%); opacity: .6; } }
+@keyframes vt-back-in-r { from { transform: translateX(28%); opacity: .6; } }
+/* rows: swipe left to delete, right to edit, hold for a menu */
+#view .item[data-action="editTx"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.list { position: relative; }
+.item.swiping { position: relative; z-index: 1; background: var(--card); }
+.swipe-bg { position: absolute; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 var(--sp-4); border-radius: var(--r-md); color: #fff; font-weight: var(--fw-s); background: var(--surface-2); z-index: 0; transition: background-color var(--dur-fast) var(--ease-out); }
+.swipe-bg span { display: inline-flex; align-items: center; gap: 6px; opacity: 0; transition: opacity var(--dur-fast) var(--ease-out); }
+.swipe-bg.to-del { background: var(--red); } .swipe-bg.to-del .sw-del { opacity: .85; }
+.swipe-bg.to-edit { background: var(--accent); color: var(--on-accent); } .swipe-bg.to-edit .sw-edit { opacity: .85; }
+.swipe-bg.armed span { opacity: 1; }
+.rowmenu { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
+.rowmenu button { justify-content: flex-start; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+/* review fixes (19b): the sliding page has its own background, back slides the old page over, no vertical slide */
+#view { background: var(--bg); }
+#view.vin.vt { animation: none; }
+::view-transition-group(page) { animation-name: none; }
+::view-transition-old(page) { translate: 0 var(--vt-oy, 0); }
+html[data-nav="pop"]::view-transition-old(page) { z-index: 1; }
+.swipe-bg { direction: ltr; }
