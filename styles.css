@@ -413,28 +413,6 @@ tr[data-action]:active { background: var(--surface-2); }
 .hap .hsw, .hap-p, .hap-p .hsw { display: none; }
 #tabs button, #fab, .btn-main, #askOk { position: relative; }
 #tabs button > svg, #tabs button > span, #fab > svg { pointer-events: none; }
-/* page slides like iPhone: one step in comes from the side, back goes out, a tab change crossfades; the bar and the title stay */
-#view { view-transition-name: page; }
-.tabs { view-transition-name: tabs; }
-.top { view-transition-name: top; }
-::view-transition-group(page) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
-::view-transition-old(page), ::view-transition-new(page) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
-html[data-nav="push"]::view-transition-old(page) { animation-name: vt-back-l; }
-html[data-nav="push"]::view-transition-new(page) { animation-name: vt-in-r; }
-html[data-nav="pop"]::view-transition-old(page) { animation-name: vt-out-r; }
-html[data-nav="pop"]::view-transition-new(page) { animation-name: vt-back-in-l; }
-html[dir="rtl"][data-nav="push"]::view-transition-old(page) { animation-name: vt-back-r; }
-html[dir="rtl"][data-nav="push"]::view-transition-new(page) { animation-name: vt-in-l; }
-html[dir="rtl"][data-nav="pop"]::view-transition-old(page) { animation-name: vt-out-l; }
-html[dir="rtl"][data-nav="pop"]::view-transition-new(page) { animation-name: vt-back-in-r; }
-@keyframes vt-in-r { from { transform: translateX(100%); } }
-@keyframes vt-in-l { from { transform: translateX(-100%); } }
-@keyframes vt-back-l { to { transform: translateX(-28%); opacity: .6; } }
-@keyframes vt-back-r { to { transform: translateX(28%); opacity: .6; } }
-@keyframes vt-out-r { to { transform: translateX(100%); } }
-@keyframes vt-out-l { to { transform: translateX(-100%); } }
-@keyframes vt-back-in-l { from { transform: translateX(-28%); opacity: .6; } }
-@keyframes vt-back-in-r { from { transform: translateX(28%); opacity: .6; } }
 /* rows: swipe left to delete, right to edit, hold for a menu */
 #view .item[data-action="editTx"] { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .list { position: relative; }
@@ -447,14 +425,9 @@ html[dir="rtl"][data-nav="pop"]::view-transition-new(page) { animation-name: vt-
 .rowmenu { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
 .rowmenu button { justify-content: flex-start; }
 @media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 /* review fixes (19b): the sliding page has its own background, back slides the old page over, no vertical slide */
 #view { background: var(--bg); }
-#view.vin.vt { animation: none; }
-::view-transition-group(page) { animation-name: none; }
-::view-transition-old(page) { translate: 0 var(--vt-oy, 0); }
-html[data-nav="pop"]::view-transition-old(page) { z-index: 1; }
 .swipe-bg { direction: ltr; }
 
 /* ---------- look (19c) ---------- */
@@ -499,3 +472,33 @@ html.hide-n .toast .has-num { filter: blur(5px); }
 .insight.down { background: var(--greenbg); color: var(--green) !important; }
 .insight svg { flex: 0 0 auto; }
 .confetti { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 70; }
+
+/* ---------- speed (19e) ---------- */
+/* a tab change: a short fade, and only the first cards rise, quickly */
+#view.vin { animation-duration: 160ms; }
+.rise { animation-duration: 240ms; animation-delay: calc(var(--i, 0) * 25ms); }
+/* one step in slides in from the side, Back from the other side; only the new page moves, nothing is copied */
+#view.slide-push { animation: slide-push 260ms cubic-bezier(.2, .8, .2, 1) both; }
+#view.slide-pop { animation: slide-pop 260ms cubic-bezier(.2, .8, .2, 1) both; }
+[dir="rtl"] #view.slide-push { animation-name: slide-pop; }
+[dir="rtl"] #view.slide-pop { animation-name: slide-push; }
+@keyframes slide-push { from { transform: translateX(42%); opacity: .2; } to { transform: none; opacity: 1; } }
+@keyframes slide-pop { from { transform: translateX(-30%); opacity: .2; } to { transform: none; opacity: 1; } }
+/* a lighter blur on the tab bar costs less while the page moves under it */
+.tabs { -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); }
+/* the pie: a bigger hole, and the tapped slice's text sits in its exact middle and always fits */
+.pie { width: 170px; height: 170px; }
+.pie::after { inset: 26px; }
+.pie-lab { position: absolute; inset: auto; left: 50%; top: 50%; width: 104px; height: 104px; transform: translate(-50%, -50%); padding: 0 6px; box-sizing: border-box; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 1px; z-index: 1; pointer-events: none; }
+.pie-lab b, .pie-lab span { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pie-lab b { font-size: 11px; font-weight: var(--fw-s); }
+.pie-lab span:first-of-type { font-size: 14px; font-weight: var(--fw-b); }
+.pie-lab span.small2 { font-size: 11px; }
+@media (prefers-reduced-motion: reduce) { #view.slide-push, #view.slide-pop { animation: none; } }
+/* the page scrolls up and down by itself; sideways moves are left to the app's own swipes */
+#view { touch-action: pan-y; }
+#wallet, .wallet, .chiprow, .tbl-wrap, table, .kp, input, textarea, select { touch-action: auto; }
+/* swipe labels readable in dark mode */
+[data-theme="dark"] .swipe-bg.to-del, [data-theme="dark"] .swipe-bg.to-edit { color: #1a0a06; }
+[dir="rtl"] .kp-res { text-align: right; }

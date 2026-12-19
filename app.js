@@ -239,7 +239,11 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     } catch (e) { /* no tick on this phone */ }
   }
   // the switch's own click must not reach the button a second time
-  document.addEventListener('click', e => { if (e.target && e.target.classList && e.target.classList.contains('hsw')) { e.stopPropagation(); if (e.target.closest('.hap')) lastSwitchTap = Date.now(); } }, true);
+  document.addEventListener('click', e => {
+    const t = e.target;
+    if (t && t.closest && t.closest('.hap')) lastSwitchTap = Date.now();
+    if (t && t.classList && t.classList.contains('hsw')) e.stopPropagation();
+  }, true);
 
   // ---------- confirm dialog ----------
   function ask(msg, okLabel, cancelLabel) {
@@ -390,10 +394,10 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     else v.innerHTML = settingsHTML();
     // a new page fades in and its charts grow, only when the page (or the report's month) changes, not on every refresh
     // inside a page slide the slide is the motion; a tab change still lets the cards rise
-    const sliding = navKind === 'vt' && !!(BACK[view] || BACK[lastViewBefore]);
-    v.classList.remove('vin');
-    v.classList.toggle('vt', navKind === 'vt');
-    if (changed && !reduceMotion()) { void v.offsetWidth; v.classList.add('vin'); }
+    // a slide is the motion when going in or back; a tab change gets a short fade and a quick rise of the first cards
+    const sliding = navKind === 'nav' && (!!BACK[view] && !BACK[lastViewBefore] || BACK[lastViewBefore] === view);
+    v.classList.remove('vin', 'slide-push', 'slide-pop');
+    if (changed && !reduceMotion() && !sliding) { void v.offsetWidth; v.classList.add('vin'); }
     if (changed && !sliding) stagger(v);
     if (view === 'home') { afterHome(v); celebrateSoon(); }
     else if (view === 'card') afterCard(v);
@@ -402,7 +406,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   // cards come in one after another when a page opens
   function stagger(v) {
     if (reduceMotion()) return;
-    Array.prototype.slice.call(v.children, 0, 10).forEach((el, i) => { el.classList.add('rise'); el.style.setProperty('--i', i); });
+    Array.prototype.slice.call(v.children, 0, 6).forEach((el, i) => { el.classList.add('rise'); el.style.setProperty('--i', i); });
   }
   // the entrance animation holds a transform, so drop it at the end: then the press shrink works on that card
   document.addEventListener('animationend', e => { if (e.animationName === 'rise' && e.target.classList) { e.target.classList.remove('rise'); e.target.style.removeProperty('--i'); } });
@@ -410,14 +414,16 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   // numbers count up from what was shown before (from 0 the first time); the HTML already holds the final number
   const shownNums = {};
   function countN(n, key, sign) { return '<bdi dir="ltr" class="n" data-count="' + (Number(n) || 0) + '" data-ck="' + key + '" data-sign="' + (sign || '') + '">' + (sign || '') + fmt(n) + '</bdi>'; }
+  let countDur = null;
   function runCounts(root) {
     const raf = window.requestAnimationFrame;
-    const dur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-count')) || 800;
+    if (countDur == null) countDur = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur-count')) || 800;
+    const dur = countDur;
     $$('[data-count]', root).forEach(el => {
       const to = Number(el.dataset.count) || 0, k = el.dataset.ck, sign = el.dataset.sign || '';
       const from = Object.prototype.hasOwnProperty.call(shownNums, k) ? shownNums[k] : 0;
       shownNums[k] = to;
-      if (from === to || !raf || reduceMotion() || dur < 20) return;
+      if (from === to || !raf || reduceMotion() || dur < 20 || document.documentElement.classList.contains('hide-n')) return;
       const whole = Math.abs(to % 1) < 0.005;
       let t0 = null;
       const step = now => {
@@ -529,7 +535,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   // ---------- a small celebration, once each ----------
   // spending less than the month before (seen once the month is over) and reaching the savings goal; kept on this phone only
   const FX_KEY = 'masarefy_fx';
-  let fxTimer = null;
+  let fxTimer = null, fxMemo = null;
   function celebrateSoon() { clearTimeout(fxTimer); fxTimer = setTimeout(celebrateCheck, 700); }
   function celebrateCheck() {
     if (view !== 'home' || sheetOpen()) return;
@@ -542,7 +548,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const g = S.settings.goal && S.settings.goal.amount > 0 ? C.goalProgress(S, t) : null;
     if (g && g.reached && !seen['goal:' + g.goal.amount]) found.push(['goal:' + g.goal.amount, L('وصلت لهدف الادخار 🎉', 'You reached your savings goal 🎉')]);
     // the month just ended: from day 3, so the last SMS and payments of the month are in
-    if (!seen['less:' + last] && +t.slice(8, 10) >= 3 && C.ymOf(S.trackingStart || t) <= before) {
+    const memo = last + ':' + S.txs.length;
+    if (!seen['less:' + last] && +t.slice(8, 10) >= 3 && C.ymOf(S.trackingStart || t) <= before && fxMemo !== memo) {
+      fxMemo = memo;
       const a = C.monthReport(S, last, t).total, b = C.monthReport(S, before, t).total;
       if (b > 0 && a > 0 && a < b) found.push(['less:' + last, L('صرفت في ' + C.monthLabel(last) + ' أقل من الشهر اللي قبله بـ ' + fmt(C.round2(b - a)) + ' ' + cu() + ' 🎉', 'You spent ' + fmt(C.round2(b - a)) + ' ' + cu() + ' less in ' + C.monthLabel(last) + ' than the month before 🎉')]);
     }
@@ -565,7 +573,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const step = now => {
       const dt = now - t0; ctx.clearRect(0, 0, W, H);
       for (const p of P) { p.vy += .28; p.x += p.vx; p.y += p.vy; p.a += p.va; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.globalAlpha = Math.max(0, 1 - dt / 1800); ctx.fillStyle = p.c; ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); ctx.restore(); }
-      if (dt < 1800) raf(step); else c.remove();
+      if (dt < 1800) raf(step); else { c.width = c.height = 0; c.remove(); }
     };
     raf(step);
   }
@@ -935,7 +943,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       '<div class="bmc-band"><svg viewBox="0 0 340 70" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="#fff" stroke="#fff" opacity=".07"><rect x="8" y="14" width="10" height="46" rx="2"/><circle cx="56" cy="22" r="7" fill="none" stroke-width="4"/><rect x="54" y="28" width="4" height="32"/><rect x="47" y="32" width="18" height="4"/><path d="M80 60 Q92 8 104 60Z"/><rect x="116" y="40" width="24" height="20" rx="3"/><rect x="126" y="18" width="4" height="22"/><path d="M152 60 L164 16 L176 60Z"/><ellipse cx="200" cy="38" rx="13" ry="8" fill="none" stroke-width="4"/><circle cx="200" cy="38" r="3"/><rect x="224" y="10" width="6" height="50"/><rect x="234" y="20" width="6" height="40"/><rect x="260" y="14" width="10" height="46" rx="2"/><circle cx="308" cy="22" r="7" fill="none" stroke-width="4"/><rect x="306" y="28" width="4" height="32"/><rect x="299" y="32" width="18" height="4"/></g></svg></div>' +
       '<div class="bmc-mid"><div><div class="lab">' + L('إجمالي مديونية الكارت', 'Total card debt') + '</div><div class="amt">' + cu() + ' ' + countN(c.debt, 'cdebt') + '</div></div>' + kind + '</div>' +
       (c.limit ? '<div class="bmc-use"><div class="bmc-bar"><i data-p="' + pct + '" class="' + (pct >= 70 ? 'hi' : '') + '" style="width:' + pct + '%"></i></div>' +
-        '<div class="row2"><span>' + L('مستخدم ' + pct + '% من ' + fmt(c.limit), pct + '% of ' + fmt(c.limit) + ' used') + '</span><span>' + (c.available < 0 ? L('فوق الحد بـ ', 'Over the limit by ') + countN(-c.available, 'cavail') : L('المتاح ', 'Available ') + countN(c.available, 'cavail')) + '</span></div></div>'
+        '<div class="row2"><span>' + L('مستخدم ' + pct + '% من ' + money(c.limit), pct + '% of ' + money(c.limit) + ' used') + '</span><span>' + (c.available < 0 ? L('فوق الحد بـ ', 'Over the limit by ') + countN(-c.available, 'cavail') : L('المتاح ', 'Available ') + countN(c.available, 'cavail')) + '</span></div></div>'
         : '<div class="bmc-use"><button class="bmc-set" data-action="editAccount" data-id="' + a.id + '">' + L('اكتب الحد الائتماني', 'Set the credit limit') + '</button></div>') + '</div>';
   }
   function cardHTML() {
@@ -958,8 +966,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       const smsTotal = cyc.source === 'sms' ? C.round2(a.statementTotal) : null;
       const paidPart = cyc.dueAmount > 0.005 ? C.round2((smsTotal != null ? smsTotal : parts.total) - cyc.dueAmount) : 0;
       const sub = cyc.paid ? L('اتدفع ✓', 'Paid ✓') : (cyc.overdue ? L('كان ميعاده ', 'Was due ') + dateLabel(cyc.dueDate) + L(' (عدّى)', ' (overdue)') : L('ادفع قبل ', 'Pay by ') + dateLabel(cyc.dueDate) + (cyc.closed ? ' · ' + inDays(cyc.daysToDue) : '')) +
-        (paidPart > 0.005 && !cyc.paid ? SEP() + L('دفعت ', 'paid ') + fmt(paidPart) : '') + (smsTotal != null ? SEP() + L('الكشف ', 'statement ') + fmt(smsTotal) + L(' من الرسالة', ' from the SMS') : '') +
-        (smsTotal != null && c.minDue > 0 && !c.minPaid && !cyc.paid ? SEP() + L('الحد الأدنى ', 'minimum ') + fmt(c.minDue) : '');
+        (paidPart > 0.005 && !cyc.paid ? SEP() + L('دفعت ', 'paid ') + money(paidPart) : '') + (smsTotal != null ? SEP() + L('الكشف ', 'statement ') + money(smsTotal) + L(' من الرسالة', ' from the SMS') : '') +
+        (smsTotal != null && c.minDue > 0 && !c.minPaid && !cyc.paid ? SEP() + L('الحد الأدنى ', 'minimum ') + money(c.minDue) : '');
       h += '<section class="card"><div class="due-card"><div><div class="lab">' + lab + '</div><div class="n">' + countN(cyc.dueAmount, 'cdue') + ' <span class="hero-c">' + cu() + '</span></div><div class="when">' + sub + '</div></div>' +
         '<button class="btn-main" data-action="payCard">' + ic('check', 'sm') + ' ' + L('دفعت الكارت', 'I paid the card') + '</button></div>';
       if (pur + ins > 0.005) {
@@ -967,7 +975,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
         h += '<div class="due-split">' + (pur > 0.005 ? '<i class="sp-pc" data-tip="' + esc(L('مشتريات ', 'Purchases ') + fmt(pur) + ' ' + cu()) + '" style="flex:' + pur + '"></i>' : '') + (ins > 0.005 ? '<i class="sp-ic" data-tip="' + esc(L('أقساط ', 'Instalments ') + fmt(ins) + ' ' + cu()) + '" style="flex:' + ins + '"></i>' : '') + '</div>' +
           '<div class="due-key"><span class="k-pc">' + L('المشتريات ', 'Purchases ') + pp + '%</span><span class="k-ic">' + L('الأقساط ', 'Instalments ') + (100 - pp) + '%</span></div>';
       }
-      if (cyc.closed && cyc.unbilled > 0.005) h += '<div class="due-next">' + L('الكشف الجاي لحد دلوقتي ', 'Next statement so far ') + fmt(cyc.unbilled) + ' ' + cu() + '</div>';
+      if (cyc.closed && cyc.unbilled > 0.005) h += '<div class="due-next">' + L('الكشف الجاي لحد دلوقتي ', 'Next statement so far ') + money(cyc.unbilled) + ' ' + cu() + '</div>';
       if (a.lastStatementNote === '__paste__' && smsTotal == null && cyc.closed && !cyc.paid) h += '<div class="due-next">' + L('لما توصلك رسالة الكشف الجديد الصقها علشان الرقم يبقى زي البنك.', 'When the new statement SMS arrives, paste it so the number matches the bank.') + '</div>';
       h += '</section>';
       if (cyc.partial && S.settings.partialOk !== cyc.period) h += '<div class="warn">' + L('الفترة دي فيها مشتريات من قبل ما تبدأ المتابعة، فالرقم ممكن يطلع أقل من الحقيقي. الصق رسالة الكشف علشان يبقى مظبوط.', 'This period includes purchases from before tracking began, so the number may be lower than the real one. Paste the statement SMS to make it exact.') +
@@ -1638,7 +1646,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const from = banks.find(b => b.id === S.settings.withdrawAccount) ? S.settings.withdrawAccount : (banks[0] ? banks[0].id : '');
     draft = { payCard: true };
     openSheet('<h2>' + L('سداد الكارت', 'Pay the card') + '</h2>' +
-      (cyc && !cyc.needSetup && cyc.closed ? '<p class="muted small">' + L('المستحق ', 'Due ') + fmt(cyc.dueAmount) + ' ' + cu() + L('، ميعاد السداد ', ', payment date ') + dateLabel(cyc.dueDate) + '</p>' : '') +
+      (cyc && !cyc.needSetup && cyc.closed ? '<p class="muted small">' + L('المستحق ', 'Due ') + money(cyc.dueAmount) + ' ' + cu() + L('، ميعاد السداد ', ', payment date ') + dateLabel(cyc.dueDate) + '</p>' : '') +
       '<label class="f">' + L('رسالة البنك اللي حوّلت منه', 'The message from the bank you paid from') + '</label>' +
       '<textarea id="pcSms" placeholder="' + L('الصق الرسالة هنا، وأنا هعرف الحساب والمبلغ', 'Paste it here and I will fill in the account and the amount') + '"></textarea>' +
       '<div class="btns"><button data-action="pcClip">' + L('الصق من الحافظة', 'Paste from clipboard') + '</button><button data-action="pcRead">' + L('افهم الرسالة', 'Read the message') + '</button></div>' +
@@ -1657,6 +1665,8 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const d = draft; d.pcSms = null; d.pcReadText = text; d.pcDup = !!r.dup;
     const warn = (msg, red) => { box.innerHTML = '<div class="warn' + (red ? ' red' : '') + '">' + msg + '</div>'; };
     if (r.dup) return warn(r.dup === 'same' ? L('الرسالة دي اتسجلت قبل كده.', 'This message was already recorded.') : L('في حركة متسجلة بنفس الرقم المرجعي.', 'A transaction with the same reference is already recorded.'), true);
+    const kind = C.parseSMS(text, new Date()).kind;
+    if (!r.fromCard && (kind === 'withdrawal' || kind === 'refund' || kind === 'transfer_in')) return warn(L('الرسالة دي مش سداد كارت (سحب أو مرتجع أو فلوس داخلة). سجّلها من زرار +، أو اكتب المبلغ بإيدك لو هي فعلًا سداد.', 'This message does not look like a card payment (a withdrawal, a refund or money coming in). Record it with +, or type the amount below if it really is a payment.'), true);
     if (r.fromCard) return warn(L('دي رسالة الكارت نفسه. الصق رسالة البنك اللي الفلوس خرجت منه، أو اختار الحساب تحت.', 'This message is from the card itself. Paste the message from the bank the money left, or choose the account below.'));
     if (!(r.amount > 0)) return warn(L('مش لاقي المبلغ في الرسالة. اكتبه بإيدك.', 'I could not find the amount in the message. Type it below.'));
     if (r.fx) return warn(L('المبلغ في الرسالة بعملة أجنبية. اكتب المبلغ بالجنيه بإيدك.', 'The amount in the message is in a foreign currency. Type the amount in EGP below.'));
@@ -1942,7 +1952,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     let deg = Math.atan2(x, -y) * 180 / Math.PI; if (deg < 0) deg += 360;
     const at = deg / 3.6, s0 = segs.find(s => at >= s.f && at < s.t) || segs[segs.length - 1];
     const lab = $('.pie-lab', pie); if (!s0 || !lab) return;
-    lab.innerHTML = '<b>' + esc(s0.n) + '</b><span><bdi dir="ltr">' + fmt(s0.a) + '</bdi> ' + cu() + '</span><span class="muted">' + s0.p + '%</span>';
+    lab.innerHTML = '<b>' + esc(s0.n) + '</b><span><bdi dir="ltr">' + fmt(s0.a) + '</bdi> ' + cu() + '</span><span class="muted small2">' + s0.p + '%</span>';
+    // a long amount gets smaller until it fits inside the hole
+    const amt = lab.children[1]; let px = 14; while (amt && px > 10 && amt.scrollWidth > amt.clientWidth + 1) { px--; amt.style.fontSize = px + 'px'; }
     haptic();
   }
   document.addEventListener('click', e => {
@@ -2051,9 +2063,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     return {
       rtl: LANG !== 'en', title: L('تقرير الشهر', 'Monthly report'), sub: C.monthLabel(ym), cu: cu(), fmt, made: dateLabel(t),
       total: r.total, prevTotal: r.prevTotal, salary: r.salary, otherIncome: r.otherIncome, fixed: r.fixedTotal, variable: r.variableTotal,
-      cats: r.byCat.filter(x => x.amount > 0).slice(0, 14).map(x => ({ name: catName(x.cat), amount: x.amount, pct: x.pct, color: catColor(x.id) })),
+      cats: r.byCat.filter(x => x.amount > 0).map(x => ({ name: catName(x.cat), amount: x.amount, pct: x.pct, color: catColor(x.id) })),
       card: card ? { purchases: Math.max(0, purchases), instalments: inst, debt: ci ? ci.debt : 0 } : null,
-      cmp: r.byCat.filter(x => x.amount || x.prev).slice(0, 14).map(x => ({ name: catName(x.cat), cur: x.amount, prev: x.prev })),
+      cmp: r.byCat.filter(x => x.amount || x.prev).map(x => ({ name: catName(x.cat), cur: x.amount, prev: x.prev })),
       labels: { total: L('إجمالي المصروف', 'Total spent'), last: L('الشهر اللي فات', 'Last month'), salary: L('المرتب', 'Salary'), other: L('فلوس تانية', 'Other money'),
         fixed: L('ثابت', 'Fixed'), variable: L('متغير', 'Variable'), cats: L('المصروف حسب البند', 'Spending by category'), none: L('مفيش مصاريف في الشهر ده.', 'No spending this month.'),
         fv: L('الثابت والمتغير', 'Fixed vs variable'), card: L('الكارت', 'Credit card'), cardBuy: L('صرف الكارت الشهر ده (بعد المرتجع)', 'Card spending (after refunds)'), cardInst: L('أقساط الكارت', 'Card instalments'), cardDebt: L('مديونية الكارت دلوقتي', 'Card debt now'),
@@ -2571,20 +2583,19 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   function goView(v) { go(() => { view = v; pendingQuick = null; render(); window.scrollTo(0, 0); }); }
   // a page change: one step in slides in from the side like iPhone, back slides out, a tab change crossfades. The tab bar stays still.
   let vtCount = 0;
+  // Page changes draw at once. A tab change only fades in; a page one step in slides in from the side, and Back slides
+  // the other way. This is a plain CSS slide on the new page: the earlier whole-page snapshot (View Transitions)
+  // made every change take a second or two on the iPhone.
   function go(update) {
-    const dpt = v => BACK[v] ? 1 : 0, root = document.documentElement;
-    if (!document.startViewTransition || reduceMotion() || sheetOpen()) { update(); return; }
-    const n = ++vtCount;
-    root.style.setProperty('--vt-oy', (-(window.scrollY || 0)) + 'px'); // the old page stays where it was on screen, no vertical slide
-    try {
-      document.startViewTransition(() => {
-        const from = view;
-        navKind = 'vt';
-        try { update(); } finally { navKind = null; }
-        root.dataset.nav = view === from ? 'fade' : dpt(view) > dpt(from) ? 'push' : dpt(view) < dpt(from) ? 'pop' : 'fade';
-      }).finished.finally(() => { if (n === vtCount) delete root.dataset.nav; });
-    } catch (e) { update(); }
+    const dpt = x => BACK[x] ? 1 : 0, from = view;
+    navKind = 'nav';
+    try { update(); } finally { navKind = null; }
+    const v = $('#view'); if (!v || reduceMotion()) return;
+    // Back to the page it came from slides back; any other tab change just fades
+    const kind = dpt(view) > dpt(from) ? 'push' : BACK[from] === view ? 'pop' : null;
+    if (kind) { void v.offsetWidth; v.classList.add('slide-' + kind); }
   }
+  document.addEventListener('animationend', e => { if (e.target && e.target.id === 'view' && /^slide-/.test(e.animationName)) e.target.classList.remove('slide-push', 'slide-pop'); });
   function goBack() { const b = BACK[view]; if (!b) return; go(() => { view = b; pendingQuick = null; render(); window.scrollTo(0, 0); }); }
   const actions = {
     homeTipDone: () => { S.settings.homeTipDone = true; save(); render(); },
@@ -2815,10 +2826,10 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const before = S.txs.slice(), logs = {};
     [t.smsHash, t.otherSmsHash].forEach(h => { if (h && S.smsLog && h in S.smsLog) { logs[h] = S.smsLog[h]; delete S.smsLog[h]; } });
     removeTx(id);
-    const gone = before.filter(x => !S.txs.some(a => a.id === x.id));
+    const gone = before.map((x, i) => ({ x, i })).filter(o => !S.txs.some(a => a.id === o.x.id));
     save(); render(); haptic();
     // Undo puts back only what this delete took, so anything added since stays
-    toast(L('اتمسحت', 'Deleted'), L('تراجع', 'Undo'), () => { gone.forEach(x => { if (!S.txs.some(a => a.id === x.id)) S.txs.push(x); }); S.smsLog = S.smsLog || {}; Object.assign(S.smsLog, logs); save(); render(); });
+    toast(L('اتمسحت', 'Deleted'), L('تراجع', 'Undo'), () => { gone.forEach(o => { if (!S.txs.some(a => a.id === o.x.id)) S.txs.splice(Math.min(o.i, S.txs.length), 0, o.x); }); S.smsLog = S.smsLog || {}; Object.assign(S.smsLog, logs); save(); render(); });
   }
   const DUP_TYPES = ['expense', 'income', 'transfer', 'refund'];
   // Duplicate opens the Add screen filled like this entry, dated now; nothing is saved until Save
@@ -2871,7 +2882,6 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
         else if (Math.abs(dy) > 10) { clear(); g = null; return; }
         else return;
       }
-      if (e.cancelable) e.preventDefault();
       if (g.kind === 'month') { g.dx = dx; const v = $('#view'); v.style.transition = 'none'; v.style.transform = 'translateX(' + (dx * 0.25) + 'px)'; return; }
       if (g.kind === 'edge') {
         g.d = Math.max(0, g.rtl ? -dx : dx);
@@ -2886,9 +2896,9 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
         g.row.parentNode.insertBefore(bg, g.row); g.row.classList.add('swiping'); g.bg = bg;
       }
       g.bg.classList.toggle('to-del', dx < 0); g.bg.classList.toggle('to-edit', dx > 0);
-      g.bg.classList.toggle('armed', dx < -SWIPE_DEL || dx > SWIPE_EDIT);
+      g.bg.classList.toggle('armed', dx < -Math.max(SWIPE_DEL, g.row.offsetWidth * 0.4) || dx > SWIPE_EDIT);
       g.row.style.transform = 'translateX(' + dx + 'px)';
-    }, { passive: false });
+    }, { passive: true });
     function end(e) {
       clear();
       if (e && e.type === 'touchcancel' && g && g.lock) { g.d = 0; g.dx = 0; } // a cancelled touch only puts things back
@@ -2916,7 +2926,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       }
       const row = x.row, bg = x.bg;
       const reset = () => { row.style.transition = 'transform var(--dur) var(--ease-out)'; row.style.transform = ''; setTimeout(() => { row.style.transition = ''; row.classList.remove('swiping'); if (bg) bg.remove(); }, 280); };
-      if (x.dx < -SWIPE_DEL) { quickDelete(x.id); if (bg && bg.isConnected) bg.remove(); }
+      if (x.dx < -Math.max(SWIPE_DEL, row.offsetWidth * 0.4)) { quickDelete(x.id); if (bg && bg.isConnected) bg.remove(); }
       else if (x.dx > SWIPE_EDIT) { reset(); haptic(); editTx(x.id); }
       else reset();
     }
