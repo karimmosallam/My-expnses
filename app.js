@@ -20,6 +20,9 @@
   // pages one step in from a tab, and where Back (or a swipe from the edge) takes you
   const BACK = { card: 'home', pay: 'home', owed: 'home', year: 'report' };
   let navKind = null;
+  // amounts hidden (eye on Home): kept on this phone only, outside the app data
+  const HIDE_KEY = 'masarefy_hide';
+  try { if (localStorage.getItem(HIDE_KEY) === '1') document.documentElement.classList.add('hide-n'); } catch (e) { /* private mode */ }
   const openSecs = new Set(); // collapsible sections the user opened (kept across re-renders)
 
   // ---------- language ----------
@@ -200,7 +203,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   // extra = { label, fn }: a second button next to the first one
   function toast(msg, actionLabel, onAction, ms, ok, extra) {
     const el = $('#toast');
-    el.innerHTML = (ok ? '<span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' : '') + '<span>' + esc(msg) + '</span>' + (extra ? '<button type="button" id="toastBtn2">' + esc(extra.label) + '</button>' : '') + (actionLabel ? '<button type="button" id="toastBtn">' + esc(actionLabel) + '</button>' : '');
+    el.innerHTML = (ok ? '<span class="tick" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' : '') + '<span' + (/\d/.test(msg) ? ' class="has-num"' : '') + '>' + esc(msg) + '</span>' + (extra ? '<button type="button" id="toastBtn2">' + esc(extra.label) + '</button>' : '') + (actionLabel ? '<button type="button" id="toastBtn">' + esc(actionLabel) + '</button>' : '');
     el.classList.toggle('ok', !!ok);
     el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
     el.hidden = false;
@@ -392,7 +395,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     v.classList.toggle('vt', navKind === 'vt');
     if (changed && !reduceMotion()) { void v.offsetWidth; v.classList.add('vin'); }
     if (changed && !sliding) stagger(v);
-    if (view === 'home') afterHome(v);
+    if (view === 'home') { afterHome(v); celebrateSoon(); }
     else if (view === 'card') afterCard(v);
     else if (view === 'report' || view === 'year') { runCounts(v); loadPdfFonts(); }
   }
@@ -480,6 +483,93 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     S.txs = S.txs.filter(t => !txs.includes(t));
     S.txs.splice(Math.min(at, S.txs.length), 0, ...txs);
   }
+  function eyeBtn() {
+    const hidden = document.documentElement.classList.contains('hide-n');
+    return '<button type="button" class="eye" data-action="toggleHide" aria-pressed="' + hidden + '" aria-label="' + (hidden ? L('اظهر المبالغ', 'Show amounts') : L('اخفي المبالغ', 'Hide amounts')) + '">' + ic(hidden ? 'eyeoff' : 'eye', 'sm') + '</button>';
+  }
+  // one line when a category's spending this week is clearly away from its usual week (the 8 weeks before)
+  function dayPlus(d, n) { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return C.dateKey(x); }
+  function weekInsight(t) {
+    const start = S.trackingStart || t, by = {};
+    const add = (k, w, v) => { by[k] = by[k] || new Array(9).fill(0); by[k][w] += v; };
+    const lo = [], hi = [];
+    for (let w = 0; w < 9; w++) { hi.push(dayPlus(t, -7 * w)); lo.push(dayPlus(t, -7 * w - 6)); }
+    const weekOf = d => { if (d < lo[8] || d > hi[0]) return -1; for (let w = 0; w < 9; w++) if (d >= lo[w]) return w; return -1; };
+    for (const x of S.txs) {
+      if ((x.type !== 'expense' && x.type !== 'refund') || !x.cat || !x.date || x.fixedId) continue;
+      const c0 = cat(x.cat); if (!c0 || c0.type !== 'variable') continue; // bills, subscriptions and fixed items come once a month, so a week says nothing
+      const w = weekOf(x.date.slice(0, 10)); if (w < 0) continue;
+      add(x.cat, w, x.type === 'refund' ? -x.amount : x.amount + (x.fee || 0));
+    }
+    // only whole weeks after tracking began count as "usual"
+    let full = 0; for (let w = 1; w < 9; w++) if (lo[w] >= start) full++;
+    if (full < 3) return null;
+    const banner = {}; try { C.categoryAlerts(S, C.ymOf(t), t).forEach(a => { banner[a.id] = 1; }); } catch (e) { /* no banner list */ }
+    let best = null;
+    for (const k of Object.keys(by)) {
+      if (banner[k]) continue; // the month banner already speaks about this one
+      const weeks = by[k].slice(1, 1 + full), cur = Math.max(0, by[k][0]), usual = weeks.reduce((a, b) => a + b, 0) / full;
+      if (usual < 100) continue;
+      const diff = cur - usual, pct = Math.round(diff / usual * 100);
+      if (Math.abs(pct) < 30 || Math.abs(diff) < 200) continue;
+      // "less" only for something bought most weeks and bought this week too, so an empty or quiet week is not praised
+      if (diff < 0 && (cur <= 0 || weeks.filter(v => v > 0).length < Math.min(4, full))) continue;
+      if (!best || Math.abs(diff) > Math.abs(best.diff)) best = { cat: k, cur, usual: Math.round(usual), diff, pct };
+    }
+    return best;
+  }
+  function insightHTML(t) {
+    const b = weekInsight(t); if (!b) return '';
+    const name = catName(cat(b.cat)), more = b.pct > 0;
+    const txt = more ? esc(L('آخر 7 أيام صرفت على ' + name + ' أكتر بـ ' + b.pct + '% من متوسط أسبوعك (حوالي ', 'In the last 7 days you spent ' + b.pct + '% more on ' + name + ' than your usual week (about ')) + money(b.usual) + ' ' + esc(cu() + L(').', ' a week).'))
+      : esc(L('آخر 7 أيام صرفت على ' + name + ' أقل بـ ' + Math.abs(b.pct) + '% من متوسط أسبوعك. برافو.', 'In the last 7 days you spent ' + Math.abs(b.pct) + '% less on ' + name + ' than your usual week. Nice.'));
+    return '<button type="button" class="insight ' + (more ? 'up' : 'down') + '" data-action="catTxs" data-id="' + esc(b.cat) + '">' + ic(more ? 'alert' : 'check', 'sm') + '<span>' + txt + '</span></button>';
+  }
+
+  // ---------- a small celebration, once each ----------
+  // spending less than the month before (seen once the month is over) and reaching the savings goal; kept on this phone only
+  const FX_KEY = 'masarefy_fx';
+  let fxTimer = null;
+  function celebrateSoon() { clearTimeout(fxTimer); fxTimer = setTimeout(celebrateCheck, 700); }
+  function celebrateCheck() {
+    if (view !== 'home' || sheetOpen()) return;
+    const tb = $('#toast'); if (tb && !tb.hidden && $('#toastBtn')) { celebrateSoon(); return; } // never push away an Undo
+    let raw = null; try { raw = localStorage.getItem(FX_KEY); } catch (e) { return; }
+    const first = raw == null;
+    let seen = {}; try { seen = JSON.parse(raw || '{}') || {}; } catch (e) { seen = {}; }
+    const t = today(), last = C.addMonths(C.ymOf(t), -1), before = C.addMonths(last, -1);
+    const found = [];
+    const g = S.settings.goal && S.settings.goal.amount > 0 ? C.goalProgress(S, t) : null;
+    if (g && g.reached && !seen['goal:' + g.goal.amount]) found.push(['goal:' + g.goal.amount, L('وصلت لهدف الادخار 🎉', 'You reached your savings goal 🎉')]);
+    // the month just ended: from day 3, so the last SMS and payments of the month are in
+    if (!seen['less:' + last] && +t.slice(8, 10) >= 3 && C.ymOf(S.trackingStart || t) <= before) {
+      const a = C.monthReport(S, last, t).total, b = C.monthReport(S, before, t).total;
+      if (b > 0 && a > 0 && a < b) found.push(['less:' + last, L('صرفت في ' + C.monthLabel(last) + ' أقل من الشهر اللي قبله بـ ' + fmt(C.round2(b - a)) + ' ' + cu() + ' 🎉', 'You spent ' + fmt(C.round2(b - a)) + ' ' + cu() + ' less in ' + C.monthLabel(last) + ' than the month before 🎉')]);
+    }
+    if (!found.length && !first) return;
+    // on the first run (a new phone, a restore) what is already true is only marked, not celebrated
+    if (first) { found.forEach(f => { seen[f[0]] = 1; }); try { localStorage.setItem(FX_KEY, JSON.stringify(seen)); } catch (e) { /* ok */ } return; }
+    const f = found[0];
+    seen[f[0]] = 1; try { localStorage.setItem(FX_KEY, JSON.stringify(seen)); } catch (e) { /* ok */ }
+    confetti(); haptic(); done(f[1]);
+  }
+  function confetti() {
+    if (reduceMotion() || !document.createElement('canvas').getContext) return;
+    const c = document.createElement('canvas'), ctx = c.getContext('2d'); if (!ctx) return;
+    const W = window.innerWidth || 390, H = window.innerHeight || 800, dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.className = 'confetti'; c.width = W * dpr; c.height = H * dpr; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c); ctx.scale(dpr, dpr);
+    const cols = ['#e3b950', '#434aa0', '#138a5a', '#db2777', '#f97316', '#2563eb'];
+    const P = Array.from({ length: 90 }, () => ({ x: W / 2 + (Math.random() - .5) * 80, y: H * .35, vx: (Math.random() - .5) * 9, vy: -6 - Math.random() * 8, r: 4 + Math.random() * 4, a: Math.random() * 6, va: (Math.random() - .5) * .4, c: cols[Math.floor(Math.random() * cols.length)] }));
+    const t0 = performance.now(), raf = window.requestAnimationFrame;
+    if (!raf) { c.remove(); return; }
+    const step = now => {
+      const dt = now - t0; ctx.clearRect(0, 0, W, H);
+      for (const p of P) { p.vy += .28; p.x += p.vx; p.y += p.vy; p.a += p.va; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a); ctx.globalAlpha = Math.max(0, 1 - dt / 1800); ctx.fillStyle = p.c; ctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); ctx.restore(); }
+      if (dt < 1800) raf(step); else c.remove();
+    };
+    raf(step);
+  }
+
   function homeHTML() {
     const t = today(), ym = C.ymOf(t);
     const rep = C.monthReport(S, ym, t);
@@ -489,11 +579,12 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const dd = +t.slice(8, 10), dim = new Date(+t.slice(0, 4), +t.slice(5, 7), 0).getDate();
     let h = bannersHTML();
     h += monthStartHTML(t);
-    h += '<div class="card hero" data-action="heroReport"><div class="hero-top"><span>' + L('صرفت الشهر ده', 'Spent this month') + '</span><span class="muted small">' + L('يوم ' + dd + ' من ' + dim, 'Day ' + dd + ' of ' + dim) + '</span></div>' +
+    h += '<div class="card hero" data-action="heroReport"><div class="hero-top"><span>' + L('صرفت الشهر ده', 'Spent this month') + '</span><span class="hero-right"><span class="muted small">' + L('يوم ' + dd + ' من ' + dim, 'Day ' + dd + ' of ' + dim) + '</span>' + eyeBtn() + '</span></div>' +
       '<div class="hero-n">' + countN(rep.total, 'spent') + ' <span class="hero-c">' + cu() + '</span></div>' +
       '<div class="mbar" role="img" aria-label="' + L('يوم ' + dd + ' من ' + dim, 'Day ' + dd + ' of ' + dim) + '"><i style="--p:' + (Math.round(dd / dim * 1000) / 1000) + '"></i></div>' +
       '<button class="hero-pay" data-action="openPay">' + ic('calendar', 'sm') + ' ' + L('لسه هتدفع الشهر ده', 'Still to pay this month') + ' ' + money(still.total) + ' ' + cu() + '</button>' +
       (still.total > 0 ? '<div class="hero-sub">' + L('ثابت ', 'Fixed ') + money(still.fixed) + (still.card > 0 ? ' · ' + L('الكارت ', 'Card ') + money(still.card) : '') + '</div>' : '') + '</div>';
+    h += insightHTML(t);
     h += tilesHTML();
     const owed = C.lendTotals(S);
     if (owed.work > 0 || owed.person > 0) h += '<button class="btn-block owed-line" data-action="openOwed">' + [owed.work > 0 ? L('مع الشركة ', 'With the company ') + money(owed.work) : '', owed.person > 0 ? L('عند الناس ', 'Owed by people ') + money(owed.person) : ''].filter(Boolean).join(' · ') + '</button>';
@@ -675,7 +766,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     else if (x.type === 'repay') { icon = glyph('refund', '#16a34a'); sign = '+'; cls = 'in'; }
     else { icon = glyph('sliders', '#64748b'); cls = 'tr'; sign = x.amount < 0 ? '−' : '+'; }
     const amt = x.type === 'adjust' ? Math.abs(x.amount) : x.amount + (x.type === 'expense' ? (x.fee || 0) : 0);
-    return '<div class="item" data-action="editTx" data-id="' + x.id + '">' + icon + '<div class="tx"><b>' + esc(txTitle(x)) + (x.fixedId ? ' <span class="small muted">' + L('ثابت', 'fixed') + '</span>' : '') + '</b><span>' + esc(sub) + ' · <bdi class="n">' + x.date.slice(11, 16) + '</bdi></span></div>' +
+    return '<div class="item" data-action="editTx" data-id="' + x.id + '">' + icon + '<div class="tx"><b>' + esc(txTitle(x)) + (x.fixedId ? ' <span class="small muted">' + L('ثابت', 'fixed') + '</span>' : '') + '</b><span>' + esc(sub) + ' · <bdi class="n tm">' + x.date.slice(11, 16) + '</bdi></span></div>' +
       '<div class="am ' + cls + '">' + money(amt, '', sign) + '</div></div>';
   }
   function instRow(e) {
@@ -2641,6 +2732,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     rowDup: el => dupTx(el.dataset.id),
     rowDel: el => { const id = el.dataset.id; closeSheet(); quickDelete(id); },
     goBack: () => goBack(),
+    toggleHide: () => { const on = !document.documentElement.classList.contains('hide-n'); document.documentElement.classList.toggle('hide-n', on); try { localStorage.setItem(HIDE_KEY, on ? '1' : '0'); } catch (e) { /* ok */ } haptic(); render(); },
     openSetup, saveSetup, editAccount: el => editAccount(el.dataset.id), saveAccount, adjustBalance, saveAdjust,
     saveGeneral: () => {
       S.settings.namePrefix = $('#setName').value.trim();
