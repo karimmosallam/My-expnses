@@ -778,7 +778,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       let acc0 = 0; const stops = [];
       const tot = pos.reduce((s, x) => s + x.amount, 0);
       pos.forEach(x => { const a = acc0 / tot * 100; acc0 += x.amount; const b = acc0 / tot * 100; stops.push(catColor(x.id) + ' ' + a.toFixed(2) + '% ' + b.toFixed(2) + '%'); });
-      h += '<div class="card"><h2>' + L('أكبر البنود', 'Biggest categories') + '</h2><div class="pie" style="background:conic-gradient(' + stops.join(',') + ')"></div><div class="list">' +
+      h += '<div class="card"><h2>' + L('أكبر البنود', 'Biggest categories') + '</h2><div class="pie" data-segs="' + esc(JSON.stringify(pieSegs(pos, tot))) + '" style="background:conic-gradient(' + stops.join(',') + ')"><div class="pie-lab" aria-live="polite"></div></div><div class="list">' +
         pos.map(x => '<div class="item" data-action="catTxs" data-id="' + x.id + '">' + catIc(x.cat) + '<div class="tx"><b>' + esc(catName(x.cat)) + '</b><span>' + x.pct + '%</span></div><div class="am">' + cur(x.amount) + '</div></div>').join('') + '</div></div>';
     } else h += '<div class="card empty">' + L('مفيش مصاريف في الشهر ده.', 'No spending this month.') + '</div>';
     h += trendHTML();
@@ -813,7 +813,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       if (sel) segs = '<i style="height:' + Math.round(val / max * 100) + 'px;background:' + catColor(sel.id) + '"></i>';
       else segs = tr.cats.filter(c => c.values[i] > 0).map(c => '<i style="height:' + Math.max(1, Math.round(c.values[i] / max * 100)) + 'px;background:' + catColor(c.id) + '"></i>').join('');
       const m = C.monthName(+ym.slice(5)); const lbl = LANG === 'en' ? m.slice(0, 3) : m;
-      return '<div class="tb"><div class="tv">' + (val > 0 ? short(val) : '') + '</div><div class="stack">' + segs + '</div><div class="tl">' + esc(lbl) + '</div></div>';
+      return '<div class="tb" data-tip="' + esc(C.monthLabel(ym) + ': ' + fmt(val) + ' ' + cu()) + '"><div class="tv">' + (val > 0 ? short(val) : '') + '</div><div class="stack">' + segs + '</div><div class="tl">' + esc(lbl) + '</div></div>';
     }).join('');
     return '<div class="card"><h2>' + L('آخر 6 شهور', 'Last 6 months') + '</h2><div class="chiprow"><button class="chip' + (trendCat === 'all' ? ' on' : '') + '" data-action="trendCat" data-id="all">' + L('الكل', 'All') + '</button>' +
       top.map(c => '<button class="chip' + (trendCat === c.id ? ' on' : '') + '" data-action="trendCat" data-id="' + esc(c.id) + '">' + esc(catName(c.cat)) + '</button>').join('') + '</div><div class="tbars">' + bars + '</div></div>';
@@ -873,7 +873,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
         '<button class="btn-main" data-action="payCard">' + ic('check', 'sm') + ' ' + L('دفعت الكارت', 'I paid the card') + '</button></div>';
       if (pur + ins > 0.005) {
         const pp = Math.round(pur / (pur + ins) * 100);
-        h += '<div class="due-split">' + (pur > 0.005 ? '<i class="sp-pc" style="flex:' + pur + '"></i>' : '') + (ins > 0.005 ? '<i class="sp-ic" style="flex:' + ins + '"></i>' : '') + '</div>' +
+        h += '<div class="due-split">' + (pur > 0.005 ? '<i class="sp-pc" data-tip="' + esc(L('مشتريات ', 'Purchases ') + fmt(pur) + ' ' + cu()) + '" style="flex:' + pur + '"></i>' : '') + (ins > 0.005 ? '<i class="sp-ic" data-tip="' + esc(L('أقساط ', 'Instalments ') + fmt(ins) + ' ' + cu()) + '" style="flex:' + ins + '"></i>' : '') + '</div>' +
           '<div class="due-key"><span class="k-pc">' + L('المشتريات ', 'Purchases ') + pp + '%</span><span class="k-ic">' + L('الأقساط ', 'Instalments ') + (100 - pp) + '%</span></div>';
       }
       if (cyc.closed && cyc.unbilled > 0.005) h += '<div class="due-next">' + L('الكشف الجاي لحد دلوقتي ', 'Next statement so far ') + fmt(cyc.unbilled) + ' ' + cu() + '</div>';
@@ -1271,7 +1271,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
         if (left > 0) h += '<div class="btns"><button data-action="repayLend" data-id="' + esc(d.editingId) + '">' + (lk === 'person' ? L('رجعتلي فلوس', 'Paid back') : L('اترد', 'Reimbursed')) + '</button></div>';
       }
     }
-    h += '<label class="f">' + L('المبلغ بالجنيه', 'Amount in EGP') + '</label><input id="fAmount" type="text" inputmode="decimal" value="' + (d.amount != null ? esc(d.amount) : '') + '" placeholder="0">';
+    h += '<label class="f">' + L('المبلغ بالجنيه', 'Amount in EGP') + '</label><input id="fAmount" class="kp-in" type="text" inputmode="' + (d.kpKeyboard ? 'decimal' : 'none') + '" autocomplete="off" value="' + (d.amount != null ? esc(d.amount) : '') + '" placeholder="0">' + keypadHTML();
     if (T === 'transfer') {
       h += '<label class="f">' + L('من حساب', 'From account') + '</label><select id="fAcc">' + accOptions(d.accountId, a => a.type !== 'card', true) + '</select>';
       h += '<label class="f">' + L('إلى حساب', 'To account') + '</label><select id="fTo">' + accOptions(d.toAccountId, null, true) + '</select>';
@@ -1342,10 +1342,52 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     save(); closeSheet(); render();
     saved((d.editingId ? L('اتعدلت', 'Updated') : L('رجع ', 'Back ') + fmt(tx.amount)) + (chk.closes ? L('، والبند اتقفل', ', item closed') : L('، والباقي ', ', left ') + fmt(chk.left)));
   }
+  // ---------- number keypad for the amount ----------
+  // big keys, and simple sums like 50+30 or 200-15; the field keeps what you typed, and the sum is what gets saved
+  function keypadHTML() {
+    const names = { back: L('امسح رقم', 'Delete'), '+': L('زائد', 'Plus'), '-': L('ناقص', 'Minus'), '=': L('يساوي', 'Equals') };
+    const k = (v, lab, cls) => '<button type="button" class="kp-k' + (cls ? ' ' + cls : '') + '" data-k="' + v + '"' + (names[v] ? ' aria-label="' + esc(names[v]) + '"' : '') + '>' + (lab || v) + '</button>';
+    return '<div class="kp-res" id="kpRes" aria-live="polite"></div><div class="kp" dir="ltr">' +
+      k('7') + k('8') + k('9') + k('back', '⌫', 'kp-op') + k('4') + k('5') + k('6') + k('+', '+', 'kp-op') +
+      k('1') + k('2') + k('3') + k('-', '−', 'kp-op') + k('.', '.') + k('0') + k('kb', L('كيبورد', 'Keyboard'), 'kp-op kp-sm') + k('=', '=', 'kp-op kp-eq') + '</div>';
+  }
+  // "50+30-5" -> "75"; anything else comes back as it was
+  function evalAmount(str) {
+    const t = C.normDigits(String(str == null ? '' : str)).replace(/[−–]/g, '-').replace(/,/g, '').replace(/\s+/g, '');
+    const N = '(?:\\d+\\.?\\d*|\\.\\d+)';
+    if (/[*\/×÷]/.test(t)) return 'x';
+    if (!/[+-]/.test(t.replace(/^-/, ''))) return String(str == null ? '' : str);
+    // a sum that doesn't read cleanly must not save its first number: it reads as no amount, so Save asks for one
+    if (!new RegExp('^-?' + N + '([+-]' + N + ')*[+-]?$').test(t)) return 'x';
+    const parts = t.replace(/[+-]$/, '').match(new RegExp('[+-]?' + N, 'g')) || [];
+    const sum = Math.round(parts.reduce((a, x) => a + Number(x), 0) * 100) / 100;
+    return String(sum);
+  }
+  function kpShow() {
+    const el = $('#fAmount'), r = $('#kpRes'); if (!el || !r) return;
+    const ev = evalAmount(el.value);
+    r.textContent = ev === 'x' ? L('المبلغ مش واضح', 'The amount is not clear') : ev !== el.value && el.value ? '= ' + fmt(Number(ev) || 0) : '';
+  }
+  function kpPress(k) {
+    const el = $('#fAmount'); if (!el) return;
+    let v = el.value || '';
+    if (k === 'kb') { el.blur(); el.setAttribute('inputmode', 'decimal'); if (draft) draft.kpKeyboard = true; el.focus(); return; }
+    if (k === 'back') v = v.slice(0, -1);
+    else if (k === '=') { v = evalAmount(v.replace(/\.$/, '')); if (v === 'x') return; }
+    else if (k === '+' || k === '-') { if (!v) return; v = v.replace(/\.$/, '').replace(/[+\-−]$/, '') + k; }
+    else if (k === '.') { const last = v.split(/[+\-−]/).pop(); if (last.indexOf('.') >= 0) return; v += last ? '.' : '0.'; }
+    else { const last = v.split(/[+\-−]/).pop(); if (/\.\d\d$/.test(last)) return; v = (last === '0' ? v.slice(0, -1) : v) + k; }
+    if (v.length > 40) return;
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    kpShow();
+  }
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-k]'); if (b && $('#fAmount')) { e.preventDefault(); kpPress(b.dataset.k); } });
+
   function readEntry() {
     const d = draft; if (!d) return;
     const v = id => { const el = $('#' + id); return el ? el.value : undefined; };
-    const amt = v('fAmount'); if (amt !== undefined) d.amount = amt.trim() === '' ? null : C.toNum(C.normDigits(amt));
+    const amt = v('fAmount'); if (amt !== undefined) { const ev = evalAmount(amt); d.amount = ev.trim() === '' ? null : C.toNum(C.normDigits(ev)); }
     const fee = $('#fFee');
     if (fee) {
       if (fee.value.trim() !== fee.defaultValue) d.feeTouched = true; // typed or cleared by hand: no automatic fee
@@ -1374,6 +1416,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     readEntry();
     const d = draft;
     if ((d.type === 'expense' || d.type === 'refund') && !d.cat) { d.catWarn = true; openEntry(d); $('#sheet').scrollTop = 0; return; }
+    if (d.amount < 0) { toast(L('المجموع أقل من صفر', 'The total is below zero')); return; }
     if (!(d.amount > 0)) { toast(L('اكتب المبلغ', 'Enter the amount')); return; }
     if (!d.accountId) { toast(L('اختار الحساب', 'Choose the account')); return; }
     if (d.type === 'lend' && C.lendKindOf(d) === 'person' && !d.merchant) { toast(L('اكتب اسم الشخص', 'Enter the person\'s name')); return; }
@@ -1799,6 +1842,23 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     if (setupOpen) openSetup(); else render();
     toast(L('اتضافت بياناتك: ' + r.instalments + ' قسط و' + r.fixed + ' مصروف ثابت', 'Your data was added: ' + r.instalments + ' instalments and ' + r.fixed + ' fixed expenses'));
   }
+
+  // the pie's slices, for a tap: name, amount and where each one starts and ends (0-100 from the top, clockwise)
+  function pieSegs(pos, tot) { let a = 0; return pos.map(x => { const from = a / tot * 100; a += x.amount; return { n: catName(x.cat), a: x.amount, p: x.pct, f: from, t: a / tot * 100 }; }); }
+  function pieTap(pie, e) {
+    let segs; try { segs = JSON.parse(pie.dataset.segs || '[]'); } catch (err) { return; }
+    const r = pie.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2;
+    let deg = Math.atan2(x, -y) * 180 / Math.PI; if (deg < 0) deg += 360;
+    const at = deg / 3.6, s0 = segs.find(s => at >= s.f && at < s.t) || segs[segs.length - 1];
+    const lab = $('.pie-lab', pie); if (!s0 || !lab) return;
+    lab.innerHTML = '<b>' + esc(s0.n) + '</b><span><bdi dir="ltr">' + fmt(s0.a) + '</bdi> ' + cu() + '</span><span class="muted">' + s0.p + '%</span>';
+    haptic();
+  }
+  document.addEventListener('click', e => {
+    const pie = e.target.closest && e.target.closest('#view .pie'); if (pie) { pieTap(pie, e); return; }
+    const tip = e.target.closest && e.target.closest('#view [data-tip]');
+    if (tip && !tip.closest('[data-action]')) { $$('#view .tip-on').forEach(x => x.classList.remove('tip-on')); tip.classList.add('tip-on'); toast(tip.dataset.tip); setTimeout(() => tip.classList.remove('tip-on'), 2500); }
+  });
 
   // ---------- year summary ----------
   function firstYear() {
@@ -2703,7 +2763,11 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       const fromEdge = rtl ? (w - t.clientX) < EDGE : t.clientX < EDGE;
       if (fromEdge && BACK[view]) { g = { kind: 'edge', x0: t.clientX, y0: t.clientY, d: 0, lock: null, rtl }; return; }
       const row = e.target.closest && e.target.closest('#view .item[data-action="editTx"]');
-      if (!row) return;
+      if (!row) {
+        const inMonth = (view === 'report' || (view === 'txs' && txMode === 'list' && !txQuery.trim())) && e.target.closest && e.target.closest('#view') && !e.target.closest('.chiprow, .wallet, input, select, textarea, .pie');
+        if (inMonth) g = { kind: 'month', x0: t.clientX, y0: t.clientY, dx: 0, lock: null, rtl };
+        return;
+      }
       g = { kind: 'row', row, id: row.dataset.id, x0: t.clientX, y0: t.clientY, dx: 0, lock: null, bg: null };
       rowLp = setTimeout(() => { rowLp = null; if (!g || g.lock) return; g = null; lpHeld = true; haptic(); rowMenu(row.dataset.id); }, 500);
     }, { passive: true });
@@ -2716,6 +2780,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
         else return;
       }
       if (e.cancelable) e.preventDefault();
+      if (g.kind === 'month') { g.dx = dx; const v = $('#view'); v.style.transition = 'none'; v.style.transform = 'translateX(' + (dx * 0.25) + 'px)'; return; }
       if (g.kind === 'edge') {
         g.d = Math.max(0, g.rtl ? -dx : dx);
         const v = $('#view'); v.style.transition = 'none'; v.style.transform = 'translateX(' + (g.rtl ? -g.d : g.d) + 'px)';
@@ -2739,6 +2804,16 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       const x = g; g = null;
       if (!x || !x.lock) return;
       swallowClick = Date.now() + 400; swallowAll = false;
+      if (x.kind === 'month') {
+        const v = $('#view'); v.style.transition = 'transform var(--dur) var(--ease-out)'; v.style.transform = ''; setTimeout(() => { v.style.transition = ''; }, 300);
+        if (Math.abs(x.dx) > 70) {
+          const older = x.rtl ? x.dx < 0 : x.dx > 0; // a swipe to the right shows the month before (mirrored in Arabic)
+          const m0 = month;
+          if (older) actions.monthPrev(); else { const n = C.addMonths(month, 1); if (n <= C.ymOf(today())) actions.monthNext(); }
+          if (month !== m0) haptic();
+        }
+        return;
+      }
       if (x.kind === 'edge') {
         const v = $('#view');
         if (x.d > 80) {
@@ -2781,6 +2856,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
   document.addEventListener('input', e => {
     if (e.target.id === 'txSearch') { txQuery = e.target.value; refreshTxBody(); }
     if (['fAmount', 'fMerchant', 'fFee'].includes(e.target.id)) syncFee();
+    if (e.target.id === 'fAmount') kpShow();
   });
   document.addEventListener('change', e => {
     if (e.target.id === 'aBank' && $('#aSpend') && draft && draft.acc) { const a0 = acc(draft.acc); if (a0 && a0.spend == null && $('#aSpend').checked === $('#aSpend').defaultChecked) { $('#aSpend').checked = e.target.value === 'CIB'; $('#aSpend').defaultChecked = $('#aSpend').checked; } }
