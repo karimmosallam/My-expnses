@@ -1798,7 +1798,7 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
       (S.settings.setupDone ? '<p class="muted small">' + L('ده رصيد البداية بس. علشان تظبط رصيد النهارده استخدم «صحّح الرصيد الحالي» تحت.', 'This is only the starting balance. To fix today\'s balance use "Correct the current balance" below.') + '</p>' : '');
     else h += '<label class="f">' + L('المستخدم من الكارت يوم البداية', 'Used on the card at the start') + '</label><input id="aOpen" inputmode="decimal" value="' + esc(-a.opening) + '"><p class="muted small">' + L('الرقم ده فيه كل المشتريات القديمة والأقساط الجاية، فمتسجلهمش تاني.', 'This number already includes all past purchases and future instalments, so do not record them again.') + '</p>';
     h += '<div class="btns"><button class="btn-main" data-action="saveAccount">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>';
-    if (a.type !== 'cash') h += '<button class="btn-block" data-action="adjustBalance">' + L('صحّح الرصيد الحالي', 'Correct the current balance') + '</button>';
+    h += '<button class="btn-block" data-action="adjustBalance">' + L('صحّح الرصيد الحالي', 'Correct the current balance') + '</button>';
     openSheet(h);
   }
   function splitDigits(s) { return C.normDigits(s || '').split(/[,،\s]+/).map(x => x.replace(/\D/g, '')).filter(x => x.length >= 3).map(x => x.slice(-4)); }
@@ -1830,14 +1830,25 @@ function L(ar, en) { return LANG === 'en' ? en : ar; }
     const a = acc(draft.acc);
     const curBal = C.balances(S)[a.id];
     draft = { adjAcc: a.id };
-    openSheet('<h2>' + L('صحّح رصيد ', 'Correct the balance of ') + esc(accLabel(a)) + '</h2><p class="muted small">' + L('التطبيق حاسب ', 'The app shows ') + (a.type === 'card' ? L('المديونية ', 'debt ') + fmt(-curBal) : L('الرصيد ', 'balance ') + fmt(curBal)) + L('. اكتب الرقم الصح من البنك، والفرق بيتسجل تصحيح مش مصروف.', '. Enter the right number from the bank; the difference is recorded as a correction, not an expense.') + '</p>' +
+    openSheet('<h2>' + L('صحّح رصيد ', 'Correct the balance of ') + esc(accLabel(a)) + '</h2><p class="muted small">' + L('التطبيق حاسب ', 'The app shows ') + (a.type === 'card' ? L('المديونية ', 'debt ') + fmt(-curBal) : L('الرصيد ', 'balance ') + fmt(curBal)) + (a.type === 'cash' ? L('. عدّ الكاش اللي معاك واكتبه. لو أقل، هسألك الفرق ده اتصرف ولا لأ.', '. Count the cash you have and enter it. If it is less, I will ask whether the difference was spent.') : L('. اكتب الرقم الصح من البنك، والفرق بيتسجل تصحيح مش مصروف.', '. Enter the right number from the bank; the difference is recorded as a correction, not an expense.')) + '</p>' +
       '<input id="adjVal" inputmode="decimal" placeholder="' + (a.type === 'card' ? L('المديونية الحالية', 'Current debt') : L('الرصيد الحالي', 'Current balance')) + '"><div class="btns"><button class="btn-main" data-action="saveAdjust">' + L('حفظ', 'Save') + '</button><button data-action="closeSheet">' + L('إلغاء', 'Cancel') + '</button></div>');
   }
-  function saveAdjust() {
+  async function saveAdjust() {
     const a = acc(draft.adjAcc);
     let v = C.toNum(C.normDigits($('#adjVal').value)); if (!isFinite(v)) { toast(L('اكتب الرقم', 'Enter the number')); return; }
     if (a.type === 'card') v = -v;
     const diff = C.round2(v - C.balances(S)[a.id]);
+    // cash that is missing is almost always spending that was not logged: ask, like "Zero the cash" does
+    if (a.type === 'cash' && diff < -0.001) {
+      const pick = await ask3(L('ناقص ' + fmt(-diff) + ' من الكاش. أسجلهم مصروف على بند متنوعات؟', fmt(-diff) + ' is missing from the cash. Record it as spending under Miscellaneous?'),
+        L('سجلهم مصروف', 'Record as spending'), L('تصحيح بس', 'Just correct'), L('إلغاء', 'Cancel'));
+      if (pick === 2) return;
+      if (pick === 0) {
+        addTx({ type: 'expense', amount: -diff, accountId: a.id, cat: 'misc', note: L('كاش مش متسجل', 'Unrecorded cash'), merchant: '', date: nowKey(), source: 'manual' });
+        save(); closeSheet(); render(); toast(L('اتسجل على متنوعات', 'Recorded under Miscellaneous'));
+        return;
+      }
+    }
     if (Math.abs(diff) > 0.001) addTx({ type: 'adjust', amount: diff, accountId: a.id, date: nowKey(), note: L('تصحيح رصيد', 'Balance correction'), source: 'manual' });
     save(); closeSheet(); render(); toast(L('اتصحح', 'Corrected'));
   }

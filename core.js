@@ -1290,7 +1290,7 @@
     return { from, to: today, total: round2(total), prev: round2(prev), diff: round2(total - prev), count, top };
   }
 
-  const APP_VERSION = '2026-12-19f';
+  const APP_VERSION = '2026-12-19g';
 
   return { APP_VERSION, NOTIFY_DEFAULTS, notifySettings, notifyPayload, weekSummary, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
     cardCycle, cardCycleParts, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, isSpendAcc, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
