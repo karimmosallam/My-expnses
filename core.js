@@ -262,8 +262,12 @@
     const bal = tA.match(new RegExp('(?:الرصيد المتاح|الرصيد الحالي|الرصيد|available balance|avail\\.? bal\\.?|balance)\\s*(?:هو|is)?\\s*:?\\s*(?:EGP|LE|جم)?\\s*' + AMT, 'i'));
     if (bal) r.balance = toNum(bal[1]);
 
-    const stop = '(?:\\s+(?:رقم مرجعي|برقم مرجعي|مرجعي|رقم المرجع|يوم|بتاريخ|في تاريخ|الساعة|الساعه|للمزيد)|$)';
-    const isIn = /(تم إضافة|تم اضافة|إضافة|اضافة|إيداع|ايداع|تم استلام|استلام|وارد|credited|received|deposit)/i.test(t);
+    const stop = '(?:[.،,](?=\\s|$)|\\s+(?:بالرقم المرجعي|الرقم المرجعي|رقم مرجعي|برقم مرجعي|مرجعي|رقم المرجع|يوم|بتاريخ|في|الساعة|الساعه|للمزيد|إلى|الى|الي|ref|reference|on|via)(?=\\s|[.:#]|$)|$)';
+    // money sent to you: "... to your account ... from <name>" (an InstaPay message with no word like deposit); the side
+    // that "your account" sits on decides: "from your account ... to <name>" stays money going out
+    const toYou = /(?:(?:إلى|الى|الي)\s*حسابك|لحسابك|(?:إلى|الى|الي|ل)\s*حساب\s*(?:حضرتك|سيادتك)|to your (?:account|acc|a\/c))/i.test(t)
+      && !/(?:^|\s)(?:من|from)\s*(?:ال)?حساب(?:ك|\s*(?:رقم|المنتهي|[*xX#]*\s*[0-9]))|from (?:your |the )?(?:account|acc|a\/c)|خصم|debited/i.test(t);
+    const isIn = toYou || /(تم إضافة|تم اضافة|إضافة|اضافة|إيداع|ايداع|تم استلام|استلام|وارد|credited|received|deposit)/i.test(t);
     const isRefund = /(استرداد|مرتجع|refund|reversal|إلغاء عملية|الغاء عملية)/i.test(t);
     const isWithdraw = /(سحب نقدي|سحب|withdraw|\bATM\b|ماكينة|ماكينه|الصراف)/i.test(t) && !/تحويل/.test(t);
     const isTransfer = /(تحويل|transfer|انستاباي|instapay)/i.test(t);
@@ -277,8 +281,8 @@
       r.kind = 'withdrawal';
     } else if (isIn) {
       r.kind = 'transfer_in';
-      const mm = tA.match(new RegExp('(?:من|from)\\s+(.+?)' + stop, 'i'));
-      if (mm && !/^(حساب|بطاقة)/.test(mm[1])) r.counterparty = cleanName(mm[1]);
+      const mm = tA.match(new RegExp('(?:^|\\s)(?:من|from)\\s+(?!(?:ال)?حساب|بطاق)(.+?)' + stop, 'i'));
+      if (mm) r.counterparty = cleanName(mm[1]);
     } else if (isTransfer) {
       r.kind = 'transfer_out';
       const mm = tA.match(new RegExp('(?:إلى|الى|to)\\s+(.+?)' + stop, 'i'));
@@ -289,7 +293,9 @@
       if (mm) r.merchant = cleanName(mm[1]);
     }
     if (/apple pay/i.test(t)) r.via = 'Apple Pay';
-    r.ok = r.amount != null && isFinite(r.amount) && r.amount > 0 && r.kind !== 'unknown';
+    // a refused or failed transfer moved no money
+    if (/(تم رفض|رفض|فشل|failed|declined|unsuccessful)/i.test(t)) r.failed = true;
+    r.ok = r.amount != null && isFinite(r.amount) && r.amount > 0 && r.kind !== 'unknown' && !r.failed;
     return r;
   }
 
@@ -1284,7 +1290,7 @@
     return { from, to: today, total: round2(total), prev: round2(prev), diff: round2(total - prev), count, top };
   }
 
-  const APP_VERSION = '2026-12-19e';
+  const APP_VERSION = '2026-12-19f';
 
   return { APP_VERSION, NOTIFY_DEFAULTS, notifySettings, notifyPayload, weekSummary, CATEGORIES, CAR_SUBS, KEYWORDS, MONTHS, MONTHS_EN, setLang, getLang, monthName, dayIn, daysBetween,
     cardCycle, cardCycleParts, lockDue, statementDueIn, biggestChange, monthStart, totalMoney, isSpendAcc, instSummary, stillToPay, calendarDays, quickButtons, searchTxs, categoryTrend, categoryAlerts, goalProgress, spendEntries, normDigits, toNum, round2, pad, dateKey, dateTimeKey, ymOf, addMonths, monthLabel, daysInMonth,
